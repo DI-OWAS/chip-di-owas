@@ -1,0 +1,11 @@
+meta:
+  version: 2
+# Use the Tulip-characterized std-cell libs (vendor/tulip) instead of the PDK's.
+# Only CELL_LIBS from the PDK's config.tcl is overridden; everything else stays.
+CELL_LIBS:
+  "*_typ_1p20V_25C":
+  - dir::../../../../vendor/tulip/libs/ihp-sg13cmos5l/sg13cmos5l_stdcell_typ_1p20V_25C.lib
+  "*_fast_1p32V_m40C":
+  - dir::../../../../vendor/tulip/libs/ihp-sg13cmos5l/sg13cmos5l_stdcell_fast_1p32V_m40C.lib
+  "*_slow_1p08V_125C":
+  - dir::../../../../vendor/tulip/libs/ihp-sg13cmos5l/sg13cmos5l_stdcell_slow_1p08V_125C.lib
