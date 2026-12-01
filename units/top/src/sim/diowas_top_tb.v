@@ -315,6 +315,7 @@ module diowas_top_tb;
     sac2owas_load();
   end
 
+  wire bh_uart_busy, bh_uart_tx;
   reg [2:0] bh_sensor_fsm;
   reg [15:0] bh_sensor_idx;
   reg bh_uart_valid;
@@ -375,7 +376,6 @@ module diowas_top_tb;
     end
   end
 
-  wire bh_uart_busy, bh_uart_tx;
   uart_rtx_transmitter #(
     .CLOCK_FREQ (50000000),
     .BAUD_RATE  (100000)
