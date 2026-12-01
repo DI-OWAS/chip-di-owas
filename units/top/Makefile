@@ -126,7 +126,7 @@ sim_fpga: vhdl_to_verilog
 	@vvp sim_fpga.icarus.sim
 	@echo "Checking simulation logs ..."
 	@cat sim_fpga.icarus.log
-	@grep 'TB: Simulation successful!' sim_fpga.icarus.log
+	@grep -F '[TB] Simulation successful!' sim_fpga.icarus.log
 
 sim_asic: vhdl_to_verilog
 	@echo "Compiling HDL sources (iverilog) ..."
@@ -136,7 +136,7 @@ sim_asic: vhdl_to_verilog
 	@vvp sim_asic.icarus.sim | tee sim_asic.icarus.log
 	@echo "Checking simulation logs ..."
 	@cat sim_asic.icarus.log
-	@grep 'TB: Simulation successful!' sim_asic.icarus.log
+	@grep -F '[TB] Simulation successful!' sim_asic.icarus.log
 
 # =============================
 # = General helpers and tools =
