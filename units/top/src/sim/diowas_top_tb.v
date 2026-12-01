@@ -608,8 +608,96 @@ module diowas_top_tb;
     // -------------------------------------------------------
     // Uni Heidelberg eFPGA / AI Tests
     // -------------------------------------------------------
-    $display("[TB] TODO: UHD - Add your tests here...");
-    #1000
+`ifdef TECH_FPGA
+    $display("[TB] eFPGA: Verifying FPGA stub response...");
+    jtag_riscv_memory_rd(32'hF0000000, jtag_rdata);
+    if (jtag_rdata !== 32'hdeadc0de) begin
+      $display("[TB] ERROR! eFPGA FPGA stub returned unexpected data (0x%08h)!", jtag_rdata);
+    end else begin
+      $display("[TB] eFPGA: Stub OK (TECH_FPGA)");
+    end
+`else
+    $display("[TB] eFPGA: Running manager register & reset smoke test...");
+    jtag_riscv_memory_rd(32'hF0000000, jtag_rdata); // HW_VERSION
+    if (jtag_rdata === 32'hdeadc0de) begin
+      $display("[TB] eFPGA: Simulation stub detected (0xdeadc0de), skipping full eFPGA checks.");
+    end else begin
+      i = 0;
+
+      // Hardware ID check
+      if (jtag_rdata !== 32'hFAB00001) begin
+        $display("[TB] ERROR! eFPGA HW_VERSION mismatch: got 0x%08h, expected 0xFAB00001!", jtag_rdata);
+        i = i + 1;
+      end
+
+      // Cold-boot control and isolation status (BitBang idle, Slot 0 decoupled, no faults)
+      // Bit [2] (dma_active) is masked because unconfigured fabric AXI_M valid pins are X before bitstream load.
+      jtag_riscv_memory_rd(32'hF0000004, jtag_rdata); // GLOBAL_CTRL
+      if (jtag_rdata !== 32'h00000000) begin
+        $display("[TB] ERROR! eFPGA GLOBAL_CTRL reset mismatch: got 0x%08h, expected 0x00000000!", jtag_rdata);
+        i = i + 1;
+      end
+      jtag_riscv_memory_rd(32'hF0001008, jtag_rdata); // SLOT0_STATUS
+      if ((jtag_rdata[1:0] !== 2'b01) || (jtag_rdata[31:3] !== 29'd0)) begin
+        $display("[TB] ERROR! eFPGA SLOT0_STATUS reset mismatch: got 0x%08h (expected decoupled, no faults)!", jtag_rdata);
+        i = i + 1;
+      end
+
+      // Slot 0 debug output register write/readback
+      jtag_riscv_memory_wr(32'hF0001010, 32'hA55A1234); // SLOT0_DEBUG_OUT
+      jtag_riscv_memory_rd(32'hF0001010, jtag_rdata);
+      if (jtag_rdata !== 32'hA55A1234) begin
+        $display("[TB] ERROR! eFPGA SLOT0_DEBUG_OUT mismatch: got 0x%08h, expected 0xA55A1234!", jtag_rdata);
+        i = i + 1;
+      end
+
+      // Dynamic PMP region 0 write/readback while slot is decoupled
+      jtag_riscv_memory_wr(32'hF0001018, 32'h20000003); // SLOT0_PMP_BASE_0
+      jtag_riscv_memory_wr(32'hF000101C, 32'h23FFF003); // SLOT0_PMP_LIMIT_0
+      jtag_riscv_memory_rd(32'hF0001018, tmp_data[0]);
+      jtag_riscv_memory_rd(32'hF000101C, tmp_data[1]);
+      if ((tmp_data[0] !== 32'h20000003) || (tmp_data[1] !== 32'h23FFF003)) begin
+        $display("[TB] ERROR! eFPGA PMP region 0 mismatch: BASE=0x%08h LIMIT=0x%08h!", tmp_data[0], tmp_data[1]);
+        i = i + 1;
+      end
+
+      // Bitstream stream path and 64 KB DMA window address decoding (non-sync words)
+      jtag_riscv_memory_rd(32'hF000000C, jtag_rdata); // CONFIG_COUNT
+      if (jtag_rdata !== 32'h00000000) begin
+        $display("[TB] ERROR! eFPGA CONFIG_COUNT initial mismatch: got 0x%08h, expected 0x00000000!", jtag_rdata);
+        i = i + 1;
+      end
+      jtag_riscv_memory_wr(32'hF0000008, 32'h00000000); // CONFIG_DATA
+      jtag_riscv_memory_wr(32'hF0010004, 32'h00000000); // CONFIG_DMA_WINDOW
+      jtag_riscv_memory_rd(32'hF000000C, jtag_rdata);   // CONFIG_COUNT
+      if (jtag_rdata !== 32'h00000002) begin
+        $display("[TB] ERROR! eFPGA CONFIG_COUNT post-write mismatch: got 0x%08h, expected 0x00000002!", jtag_rdata);
+        i = i + 1;
+      end
+      jtag_riscv_memory_rd(32'hF0000004, jtag_rdata);   // GLOBAL_CTRL
+      if (jtag_rdata !== 32'h00000004) begin
+        $display("[TB] ERROR! eFPGA GLOBAL_CTRL post-config mismatch: got 0x%08h, expected 0x00000004!", jtag_rdata);
+        i = i + 1;
+      end
+
+      // Top-level eFPGA domain reset isolation via RESET_CTRL[12:8]
+      jtag_riscv_memory_wr(32'hFFEB0000, 32'h00001F00);
+      jtag_riscv_memory_wr(32'hFFEB0000, 32'h00000000);
+      jtag_riscv_memory_rd(32'hF000000C, tmp_data[0]); // CONFIG_COUNT
+      jtag_riscv_memory_rd(32'hF0001010, tmp_data[1]); // SLOT0_DEBUG_OUT
+      if ((tmp_data[0] !== 32'h00000000) || (tmp_data[1] !== 32'h00000000)) begin
+        $display("[TB] ERROR! eFPGA RESET_CTRL[12:8] reset check failed: COUNT=0x%08h DBG=0x%08h!", tmp_data[0], tmp_data[1]);
+        i = i + 1;
+      end
+
+      if (i == 0) begin
+        $display("[TB] eFPGA: Tests OK");
+      end else begin
+        $display("[TB] ERROR! eFPGA smoke test failed with %0d error(s)!", i);
+      end
+    end
+`endif
+    #1000;
 
 
     // -------------------------------------------------------
