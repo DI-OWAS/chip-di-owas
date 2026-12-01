@@ -736,17 +736,28 @@ module diowas_top_tb;
 
         // wait for executed program to terminate
         4'h6: begin
-          if ((uart_line_log[0]  == "P") &&
-              (uart_line_log[1]  == "A") &&
-              (uart_line_log[2]  == "S") &&
-              (uart_line_log[3]  == "S")) begin
+          // app (hello_world) prints "TEST PASS" / "TEST FAIL"
+          if ((uart_line_log[0] == "T") &&
+              (uart_line_log[1] == "E") &&
+              (uart_line_log[2] == "S") &&
+              (uart_line_log[3] == "T") &&
+              (uart_line_log[4] == " ") &&
+              (uart_line_log[5] == "P") &&
+              (uart_line_log[6] == "A") &&
+              (uart_line_log[7] == "S") &&
+              (uart_line_log[8] == "S")) begin
             $display("\n[TB] Simulation successful!");
             $finish;
           end
-          if ((uart_line_log[0]  == "F") &&
-              (uart_line_log[1]  == "A") &&
-              (uart_line_log[2]  == "I") &&
-              (uart_line_log[3]  == "L")) begin
+          if ((uart_line_log[0] == "T") &&
+              (uart_line_log[1] == "E") &&
+              (uart_line_log[2] == "S") &&
+              (uart_line_log[3] == "T") &&
+              (uart_line_log[4] == " ") &&
+              (uart_line_log[5] == "F") &&
+              (uart_line_log[6] == "A") &&
+              (uart_line_log[7] == "I") &&
+              (uart_line_log[8] == "L")) begin
             $display("\n[TB] Simulation failed!");
             $finish;
           end
