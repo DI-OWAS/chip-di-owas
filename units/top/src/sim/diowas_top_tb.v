@@ -132,7 +132,10 @@ module diowas_top_tb;
     // eFPGA user IOs
     .efpga_io_out_o     (),
     .efpga_io_oe_o      (),
-    .efpga_io_in_i      (8'h00)
+    .efpga_io_in_i      (8'h00),
+    // eFPGA Bitbang config adapter
+    .efpga_cfg_sclk_i   (1'b0),
+    .efpga_cfg_sdata_i  (1'b0)
   );
 `else
   diowas_top_pads diowas_top_pads_dut ( // [Nol] TODO
@@ -181,7 +184,9 @@ module diowas_top_tb;
     .bhif_rxd_i_PAD         (bh_rxd),
     .bhif_cts_o_PAD         (bh_cts),
     // eFPGA user IOs
-    .efpga_io_PAD           ()
+    .efpga_io_PAD           (),
+    .efpga_sclk_i_PAD       (logic0),
+    .efpga_sdata_i_PAD      (logic0)
   );
 `endif
 
