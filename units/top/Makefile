@@ -11,6 +11,13 @@
 
 SIMULATOR ?= iverilog
 
+# WAVEDUMP=1 dumps all signals of the testbench to diowas_tb.vcd (large)
+WAVEDUMP ?= 0
+SIM_DEFINES = -DFUNCTIONAL=1
+ifeq ($(WAVEDUMP),1)
+SIM_DEFINES += -DWAVEDUMP=1
+endif
+
 # ====================
 # = Unit RTL sources =
 # ====================
@@ -130,7 +137,7 @@ test: check_tools vhdl_to_verilog
 
 sim_fpga: vhdl_to_verilog $(RTL_AXI_SIM)
 	@echo "Compiling HDL sources (iverilog) ..."
-	@iverilog -DTECH_FPGA=1 -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_fpga.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) -I $(INC_SIM)
+	@iverilog -DTECH_FPGA=1 $(SIM_DEFINES) -g2012 -Wall -s diowas_top_tb -o sim_fpga.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) -I $(INC_SIM)
 	@echo "Running FPGA/plain RTL simulation (iverilog) ..."
 	@touch sim_fpga.icarus.log
 	@vvp sim_fpga.icarus.sim | tee sim_fpga.icarus.log
@@ -140,7 +147,7 @@ sim_fpga: vhdl_to_verilog $(RTL_AXI_SIM)
 
 sim_asic: vhdl_to_verilog $(RTL_AXI_SIM)
 	@echo "Compiling HDL sources (iverilog) ..."
-	@iverilog -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_asic.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) $(FILES_ASIC) -I $(INC_SIM)
+	@iverilog $(SIM_DEFINES) -g2012 -Wall -s diowas_top_tb -o sim_asic.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) $(FILES_ASIC) -I $(INC_SIM)
 	@echo "Running ASIC simulation (iverilog) ..."
 	@touch sim_asic.icarus.log
 	@vvp sim_asic.icarus.sim | tee sim_asic.icarus.log
@@ -171,6 +178,7 @@ help:
 	@echo "Simulation targets:"
 	@echo " sim_fpga        - run the default testbench (for FPGA/plain RTL techn)"
 	@echo " sim_asic        - run the default testbench (for ASIC)"
+	@echo "                   add WAVEDUMP=1 to dump all signals to diowas_tb.vcd (large)"
 	@echo ""
 	@echo "FPGA emulation targets (Vivado):"
 	@echo " fpga_project    - (re-)create Vivado project"
