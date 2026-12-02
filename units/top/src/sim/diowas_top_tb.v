@@ -576,12 +576,15 @@ module diowas_top_tb;
     jtag_riscv_memory_wr(32'hF5000000+8'h00, 32'h00000002); // CTRL: plain transfer
     jtag_riscv_memory_wr(32'hF5000000+8'h50, 32'h00000000); // SRC
     jtag_riscv_memory_wr(32'hF5000000+8'h54, 32'h80000000); // DST
-    jtag_riscv_memory_wr(32'hF5000000+8'h58, 32'h80000001); // DAM_BLOCKS 1
-    jtag_riscv_memory_wr(32'hF5000000+8'h5C, 32'h80000001); // start operation
+    jtag_riscv_memory_wr(32'hF5000000+8'h58, 32'h00000001); // DMA_BLOCKS: 1 block (16 bytes)
+    jtag_riscv_memory_wr(32'hF5000000+8'h5C, 32'h00000001); // GO: start operation
     $display("[TB] Crypto: Waiting for DMA...");
     jtag_rdata = 32'h00000000;
-    while (jtag_rdata[1] == 1'b0) begin // DMA not done?
-      jtag_riscv_memory_rd(32'h80000300, jtag_rdata);
+    while (jtag_rdata[1] == 1'b0) begin // DMA_STATUS.done not set?
+      jtag_riscv_memory_rd(32'hF5000000+8'h60, jtag_rdata);
+    end
+    if (jtag_rdata[2]) begin // DMA_STATUS.error
+      $display("[TB] ERROR! Crypto DMA reported an error (DMA_STATUS = 0x%08h)!", jtag_rdata);
     end
     $display("[TB] Crypto: DMA done. Checking destination...");
     jtag_riscv_memory_rd(32'h80000000, tmp_data[0]);
