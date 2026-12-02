@@ -74,6 +74,16 @@ src/sim/psram.v
 
 INC_SIM = \src/sim
 
+# With -g2012, iverilog never runs verilog-axi's "always @*" at time 0 (X after reset).
+# Simulate always_comb copies instead, the vendor files stay unchanged.
+SIM_AXI_DIR = build/sim_verilog_axi
+RTL_AXI_SIM = $(addprefix $(SIM_AXI_DIR)/,$(notdir $(wildcard $(RTL_AXI))))
+FILES_RTL_SIM = $(filter-out $(RTL_AXI),$(FILES_RTL)) $(RTL_AXI_SIM)
+
+$(SIM_AXI_DIR)/%.v: ../../vendor/verilog-axi/rtl/%.v
+	@mkdir -p $(SIM_AXI_DIR)
+	@sed -E 's/always @ ?(\*|\(\*\))/always_comb/' $< > $@
+
 # ================================
 # = openlane ASIC implementation =
 # ================================
@@ -118,9 +128,9 @@ check_tools:
 test: check_tools vhdl_to_verilog
 	@echo "Running top testbench using Icarus Verilog ..."
 
-sim_fpga: vhdl_to_verilog
+sim_fpga: vhdl_to_verilog $(RTL_AXI_SIM)
 	@echo "Compiling HDL sources (iverilog) ..."
-	@iverilog -DTECH_FPGA=1 -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_fpga.icarus.sim $(FILES_SIM) $(FILES_RTL) -I $(INC_SIM)
+	@iverilog -DTECH_FPGA=1 -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_fpga.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) -I $(INC_SIM)
 	@echo "Running FPGA/plain RTL simulation (iverilog) ..."
 	@touch sim_fpga.icarus.log
 	@vvp sim_fpga.icarus.sim
@@ -128,9 +138,9 @@ sim_fpga: vhdl_to_verilog
 	@cat sim_fpga.icarus.log
 	@grep -F '[TB] Simulation successful!' sim_fpga.icarus.log
 
-sim_asic: vhdl_to_verilog
+sim_asic: vhdl_to_verilog $(RTL_AXI_SIM)
 	@echo "Compiling HDL sources (iverilog) ..."
-	@iverilog -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_asic.icarus.sim $(FILES_SIM) $(FILES_RTL) $(FILES_ASIC) -I $(INC_SIM)
+	@iverilog -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_asic.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) $(FILES_ASIC) -I $(INC_SIM)
 	@echo "Running ASIC simulation (iverilog) ..."
 	@touch sim_asic.icarus.log
 	@vvp sim_asic.icarus.sim | tee sim_asic.icarus.log
@@ -194,3 +204,4 @@ clean: fpga_clean
 	make -C ../BHsensorIF clean
 	make -C ../dc_camera_if clean
 	rm -f *.log *.sim
+	rm -rf $(SIM_AXI_DIR)
