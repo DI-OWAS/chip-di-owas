@@ -133,7 +133,7 @@ sim_fpga: vhdl_to_verilog $(RTL_AXI_SIM)
 	@iverilog -DTECH_FPGA=1 -DFUNCTIONAL=1 -DWAVEDUMP=1 -g2012 -Wall -s diowas_top_tb -o sim_fpga.icarus.sim $(FILES_SIM) $(FILES_RTL_SIM) -I $(INC_SIM)
 	@echo "Running FPGA/plain RTL simulation (iverilog) ..."
 	@touch sim_fpga.icarus.log
-	@vvp sim_fpga.icarus.sim
+	@vvp sim_fpga.icarus.sim | tee sim_fpga.icarus.log
 	@echo "Checking simulation logs ..."
 	@cat sim_fpga.icarus.log
 	@grep -F '[TB] Simulation successful!' sim_fpga.icarus.log
