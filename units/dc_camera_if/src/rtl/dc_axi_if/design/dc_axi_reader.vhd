@@ -1,7 +1,9 @@
--- ======================================================================================================
--- Copyright:
---   2026 DC Vision Systems GmbH
--- ======================================================================================================
+--------------------------------------------------------------------------------
+-- DI-OWAS Project
+--
+-- Copyright (c) 2026 DC Vision Systems GmbH
+-- SPDX-License-Identifier: Apache-2.0
+--------------------------------------------------------------------------------
 -- Description:
 --   AXI4 read master with multiple command sources.
 --
@@ -13,10 +15,7 @@
 --   Commands longer than one AXI burst are split into multiple INCR bursts.
 --   o_read_first is asserted together with o_read_valid for the first accepted
 --   data word of each command.
--- ======================================================================================================
--- Authors:
---   Frederik Lange, David Madlener, Maximilian Singh
--- ======================================================================================================
+--------------------------------------------------------------------------------
 
 library ieee;
 use ieee.std_logic_1164.all;
