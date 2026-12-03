@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNNLayer_SoftmaxND.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   N-dimensional softmax over contiguous blocks
  * @version 1.0.0

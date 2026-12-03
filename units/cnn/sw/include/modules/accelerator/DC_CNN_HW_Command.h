@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNN_HW_Command.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   Abstract base for hardware accelerator FIFO commands
  * @version 1.0.0
