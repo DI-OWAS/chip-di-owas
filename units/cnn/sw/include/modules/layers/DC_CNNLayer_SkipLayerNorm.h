@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNNLayer_SkipLayerNorm.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   Residual add followed by layer normalization
  * @version 1.0.0
