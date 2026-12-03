@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNNLayer_Transpose.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   Transpose / permute layer for Depth-Anything tensor layouts
  * @version 1.0.0
