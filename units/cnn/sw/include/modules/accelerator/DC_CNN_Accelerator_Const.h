@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNN_Accelerator_Const.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   On-chip accelerator memory sizing constants
  * @version 1.0.0

@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNNLayer_LayerNorm.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   Layer normalization with learnable scale and shift
  * @version 1.0.0

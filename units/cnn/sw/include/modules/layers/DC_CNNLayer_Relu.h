@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNNLayer_Relu.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   ReLU activation layer for neural networks
  * @version 1.0.0
