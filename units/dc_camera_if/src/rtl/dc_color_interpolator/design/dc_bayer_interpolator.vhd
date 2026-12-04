@@ -1,13 +1,11 @@
---============================================================================================
--- Copyright:
---   2026 DC Vision Systems GmbH
-
---============================================================================================
+--------------------------------------------------------------------------------
+-- DI-OWAS Project
+--
+-- Copyright (c) 2026 DC Vision Systems GmbH
+-- SPDX-License-Identifier: Apache-2.0
+--------------------------------------------------------------------------------
 -- Description:
---============================================================================================
--- Authors:
---   Frederik Lange, David Madlener, Maximilian Singh,
---============================================================================================
+--------------------------------------------------------------------------------
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -222,13 +220,14 @@ begin
 
 
 	process(i_clk, i_rst_n)
-		variable delay_count0 : integer := 0;
-		variable delay_count1 : integer := 0;
+		variable delay_count0 : integer;
+		variable delay_count1 : integer;
 
 	begin
 		if i_rst_n = '0' then
 				delay_count0 := 0;
 				delay_count1 := 0;
+				fifo_read_enable <= "00";
 		elsif rising_edge(i_clk) then
 				if (interp_enable(0) = '1') and (i_fifo_raw_empty(0) = '0') then
 					delay_count0 := delay_count0 + 1;
