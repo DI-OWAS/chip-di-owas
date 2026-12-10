@@ -155,6 +155,9 @@ sim_asic: vhdl_to_verilog $(RTL_AXI_SIM)
 	@cat sim_asic.icarus.log
 	@grep -F '[TB] Simulation successful!' sim_asic.icarus.log
 
+sim_gl_inst:
+	make -C gls gl_inst
+
 # =============================
 # = General helpers and tools =
 # =============================
@@ -179,6 +182,10 @@ help:
 	@echo " sim_fpga        - run the default testbench (for FPGA/plain RTL techn)"
 	@echo " sim_asic        - run the default testbench (for ASIC)"
 	@echo "                   add WAVEDUMP=1 to dump all signals to diowas_tb.vcd (large)"
+	@echo " sim_gl_inst     - run the ASIC testbench with GL_INST instances at gate level"
+	@echo "                   (default: AXI interconnect, needs yosys + SG13CMOS5L PDK)"
+	@echo "                   e.g. GL_INST=\"axi_crossbar_inst axil_interconnect_inst\""
+	@echo "                   more: make -C gls help_gl"
 	@echo ""
 	@echo "FPGA emulation targets (Vivado):"
 	@echo " fpga_project    - (re-)create Vivado project"
@@ -206,6 +213,7 @@ patch:
 	@touch patch
 
 clean: fpga_clean
+	make -C gls clean_gl
 	make -C ../core_complex clean
 	make -C ../spiram clean
 	make -C ../dc_camera_if clean
