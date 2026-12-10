@@ -173,8 +173,8 @@ module diowas_top_tb;
     .spiram_sdo_o_PAD       (spiram_sdo),
     // DCV Camera Interface
     .cam_pixel_clk_i_PAD    (pixel_clock),
-    .cam_frame_valid_i_PA   (line_valid),
-    .cam_line_valid_i_PAD   (frame_valid),
+    .cam_frame_valid_i_PAD  (frame_valid),
+    .cam_line_valid_i_PAD   (line_valid),
     .cam_pixel_data_i_PAD   (pixel_data),
     .cam_doutif_data_o_PAD  (),
     .cam_doutif_valid_o_PAD (),
@@ -193,11 +193,6 @@ module diowas_top_tb;
   // *************************************************************************************
   // SPI flash
   // *************************************************************************************
-
-  assign clk_wire = clk;
-  assign rstn_wire = rstn;
-  assign logic0 = 1'b0;
-  assign ts = 1'bz;
 
   spi_rom #(
     .INIT_FILE   ("src/sim/boot_image.mem"),
@@ -320,6 +315,7 @@ module diowas_top_tb;
     sac2owas_load();
   end
 
+  wire bh_uart_busy, bh_uart_tx;
   reg [2:0] bh_sensor_fsm;
   reg [15:0] bh_sensor_idx;
   reg bh_uart_valid;
@@ -380,7 +376,6 @@ module diowas_top_tb;
     end
   end
 
-  wire bh_uart_busy, bh_uart_tx;
   uart_rtx_transmitter #(
     .CLOCK_FREQ (50000000),
     .BAUD_RATE  (100000)
@@ -581,12 +576,15 @@ module diowas_top_tb;
     jtag_riscv_memory_wr(32'hF5000000+8'h00, 32'h00000002); // CTRL: plain transfer
     jtag_riscv_memory_wr(32'hF5000000+8'h50, 32'h00000000); // SRC
     jtag_riscv_memory_wr(32'hF5000000+8'h54, 32'h80000000); // DST
-    jtag_riscv_memory_wr(32'hF5000000+8'h58, 32'h80000001); // DAM_BLOCKS 1
-    jtag_riscv_memory_wr(32'hF5000000+8'h5C, 32'h80000001); // start operation
+    jtag_riscv_memory_wr(32'hF5000000+8'h58, 32'h00000001); // DMA_BLOCKS: 1 block (16 bytes)
+    jtag_riscv_memory_wr(32'hF5000000+8'h5C, 32'h00000001); // GO: start operation
     $display("[TB] Crypto: Waiting for DMA...");
     jtag_rdata = 32'h00000000;
-    while (jtag_rdata[1] == 1'b0) begin // DMA not done?
-      jtag_riscv_memory_rd(32'h80000300, jtag_rdata);
+    while (jtag_rdata[1] == 1'b0) begin // DMA_STATUS.done not set?
+      jtag_riscv_memory_rd(32'hF5000000+8'h60, jtag_rdata);
+    end
+    if (jtag_rdata[2]) begin // DMA_STATUS.error
+      $display("[TB] ERROR! Crypto DMA reported an error (DMA_STATUS = 0x%08h)!", jtag_rdata);
     end
     $display("[TB] Crypto: DMA done. Checking destination...");
     jtag_riscv_memory_rd(32'h80000000, tmp_data[0]);
@@ -741,17 +739,28 @@ module diowas_top_tb;
 
         // wait for executed program to terminate
         4'h6: begin
-          if ((uart_line_log[0]  == "P") &&
-              (uart_line_log[1]  == "A") &&
-              (uart_line_log[2]  == "S") &&
-              (uart_line_log[3]  == "S")) begin
+          // app (hello_world) prints "TEST PASS" / "TEST FAIL"
+          if ((uart_line_log[0] == "T") &&
+              (uart_line_log[1] == "E") &&
+              (uart_line_log[2] == "S") &&
+              (uart_line_log[3] == "T") &&
+              (uart_line_log[4] == " ") &&
+              (uart_line_log[5] == "P") &&
+              (uart_line_log[6] == "A") &&
+              (uart_line_log[7] == "S") &&
+              (uart_line_log[8] == "S")) begin
             $display("\n[TB] Simulation successful!");
             $finish;
           end
-          if ((uart_line_log[0]  == "F") &&
-              (uart_line_log[1]  == "A") &&
-              (uart_line_log[2]  == "I") &&
-              (uart_line_log[3]  == "L")) begin
+          if ((uart_line_log[0] == "T") &&
+              (uart_line_log[1] == "E") &&
+              (uart_line_log[2] == "S") &&
+              (uart_line_log[3] == "T") &&
+              (uart_line_log[4] == " ") &&
+              (uart_line_log[5] == "F") &&
+              (uart_line_log[6] == "A") &&
+              (uart_line_log[7] == "I") &&
+              (uart_line_log[8] == "L")) begin
             $display("\n[TB] Simulation failed!");
             $finish;
           end
