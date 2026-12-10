@@ -1,7 +1,9 @@
--- ======================================================================================================
--- Copyright:
---   2026 DC Vision Systems GmbH
--- ======================================================================================================
+--------------------------------------------------------------------------------
+-- DI-OWAS Project
+--
+-- Copyright (c) 2026 DC Vision Systems GmbH
+-- SPDX-License-Identifier: Apache-2.0
+--------------------------------------------------------------------------------
 -- Description:
 --   Output interface for data read by the AXI reader in dc_cam_if_top.
 --
@@ -13,10 +15,7 @@
 --   the FIFO programmable-full flag.
 --
 --   o_doutif_first is asserted together with the first 16-bit word of a new command transfer.
--- ======================================================================================================
--- Authors:
---   Frederik Lange, David Madlener, Maximilian Singh
--- ======================================================================================================
+--------------------------------------------------------------------------------
 
 library ieee;
   use ieee.std_logic_1164.all;

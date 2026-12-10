@@ -1,13 +1,12 @@
---============================================================================================
--- Copyright:
---   2026 DC Vision Systems GmbH
---============================================================================================
+--------------------------------------------------------------------------------
+-- DI-OWAS Project
+--
+-- Copyright (c) 2026 DC Vision Systems GmbH
+-- SPDX-License-Identifier: Apache-2.0
+--------------------------------------------------------------------------------
 -- Description:
 --   AXI4 write master for multiple buffered input streams.
---============================================================================================
--- Authors:
---   Frederik Lange, David Madlener, Maximilian Singh
---============================================================================================
+--------------------------------------------------------------------------------
 
 library ieee;
   use ieee.std_logic_1164.all;
@@ -93,21 +92,21 @@ architecture rtl of dc_axi_writer is
   constant C_BYTES_PER_BURST : positive := C_M_AXI_BURST_LEN * C_BYTES_PER_BEAT;
 
   type t_writer_state is (WAIT_FOR_DATA, TRANSFER_BURST);
-  signal state : t_writer_state := WAIT_FOR_DATA;
+  signal state : t_writer_state;
 
-  signal active_port         : natural range 0 to g_num_write_ports - 1         := 0;
-  signal address_offset      : t_vec32(g_num_write_ports - 1 downto 0)          := (others => (others => '0'));
-  signal address_base        : t_vec32(g_num_write_ports - 1 downto 0)          := (others => (others => '0'));
-  signal pending_frame_reset : std_logic_vector(g_num_write_ports - 1 downto 0) := (others => '0');
-  signal first_d             : std_logic_vector(g_num_write_ports - 1 downto 0) := (others => '0');
+  signal active_port         : natural range 0 to g_num_write_ports - 1;
+  signal address_offset      : t_vec32(g_num_write_ports - 1 downto 0);
+  signal address_base        : t_vec32(g_num_write_ports - 1 downto 0);
+  signal pending_frame_reset : std_logic_vector(g_num_write_ports - 1 downto 0);
+  signal first_d             : std_logic_vector(g_num_write_ports - 1 downto 0);
 
-  signal aw_valid_reg : std_logic                                := '0';
-  signal w_valid_reg  : std_logic                                := '0';
-  signal b_ready_reg  : std_logic                                := '0';
-  signal beat_index   : natural range 0 to C_M_AXI_BURST_LEN - 1 := 0;
+  signal aw_valid_reg : std_logic;
+  signal w_valid_reg  : std_logic;
+  signal b_ready_reg  : std_logic;
+  signal beat_index   : natural range 0 to C_M_AXI_BURST_LEN - 1;
 
-  signal address_phase_done : std_logic := '0';
-  signal data_phase_done    : std_logic := '0';
+  signal address_phase_done : std_logic;
+  signal data_phase_done    : std_logic;
 
   signal selected_address : std_logic_vector(C_M_AXI_ADDR_WIDTH - 1 downto 0);
   signal selected_data    : std_logic_vector(C_M_AXI_DATA_WIDTH - 1 downto 0);
