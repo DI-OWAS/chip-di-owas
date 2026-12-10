@@ -155,6 +155,93 @@ sim_asic: vhdl_to_verilog $(RTL_AXI_SIM)
 	@cat sim_asic.icarus.log
 	@grep -F '[TB] Simulation successful!' sim_asic.icarus.log
 
+# ======================================================
+# = Bare-metal eFPGA NPU demos (separate from sim_*)   =
+# ======================================================
+REAL_FABRIC ?= 0
+DEMO_TIMEOUT_MS ?= 40
+DEMO_RISCV_PREFIX ?= $(shell \
+	if command -v riscv-none-elf-gcc >/dev/null 2>&1; then echo riscv-none-elf-; \
+	elif command -v riscv32-unknown-elf-gcc >/dev/null 2>&1; then echo riscv32-unknown-elf-; \
+	elif command -v riscv64-zephyr-elf-gcc >/dev/null 2>&1; then echo riscv64-zephyr-elf-; \
+	else echo riscv-none-elf-; fi)
+
+FILES_DEMO_SOC_BASE = \
+$(RTL_TOP) \
+$(RTL_BHORIZON) \
+$(RTL_DCVISION) \
+$(RTL_CRYPTO) \
+$(RTL_SRAM) \
+$(RTL_CORECOMPLEX) \
+$(RTL_SPIRAM) \
+$(RTL_OCTRAM) \
+$(PDK_ROOT)/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/*.v \
+$(RTL_AXI_SIM) \
+src/sim/uart_rtx.v \
+src/sim/diowas_efpga_demo_tb.v
+
+.PHONY: demo_efpga_mirror demo_flex demo_xfmr
+
+demo_efpga_mirror:
+	@if [ ! -f $(EFPGA_MIRROR_DIR)/FILE_LISTS/efpga_subsystem_flex_harness.f ] || \
+	    [ ! -f $(EFPGA_MIRROR_DIR)/FILE_LISTS/efpga_subsystem_xfmr_harness.f ]; then \
+		../../vendor/efpga_subsystem/scripts/generate_verilog_mirror.sh -e none; \
+	fi
+
+demo_flex: demo_efpga_mirror vhdl_to_verilog $(RTL_AXI_SIM)
+	@mkdir -p build
+	@echo "[DEMO] Building bare-metal efpga_flex_demo firmware (RISCV_PREFIX=$(DEMO_RISCV_PREFIX)) ..."
+	@$(MAKE) -C ../firmware/efpga_flex_demo clean hex SIM_FAST_UART=1 RISCV_PREFIX=$(DEMO_RISCV_PREFIX)
+ifeq ($(SIMULATOR),xsim)
+	@python3 src/sim/run_efpga_demo_xsim.py --demo flex \
+		--fw-hex ../firmware/efpga_flex_demo/neorv32_raw_exe.hex \
+		--pdk-root $(PDK_ROOT) --timeout-ms $(DEMO_TIMEOUT_MS) \
+		$(if $(filter 1,$(REAL_FABRIC)),--real-fabric,)
+else
+	@echo "[DEMO] Compiling DI-OWAS + Flex $(if $(filter 1,$(REAL_FABRIC)),REAL OWAS_Fabric,fast RTL harness) (iverilog) ..."
+	@EFPGA_FLIST="$(EFPGA_MIRROR_DIR)/FILE_LISTS/$(if $(filter 1,$(REAL_FABRIC)),efpga_subsystem.f,efpga_subsystem_flex_harness.f)"; \
+	EFPGA_SRCS=$$(awk '!/^[[:space:]]*(#|$$)/ {print "$(EFPGA_MIRROR_DIR)/" $$0}' "$$EFPGA_FLIST"); \
+	iverilog $(SIM_DEFINES) $(if $(filter 1,$(REAL_FABRIC)),-DREAL_FABRIC=1,) -g2012 -s diowas_efpga_demo_tb \
+		-I src/sim -o build/demo_flex.icarus.sim $(FILES_DEMO_SOC_BASE) $$EFPGA_SRCS
+	@BS_ARG=""; \
+	if [ "$(REAL_FABRIC)" = "1" ]; then \
+		python3 ../../vendor/efpga_subsystem/SW_TOOLS/bin_to_mem.py \
+			../../vendor/efpga_subsystem/SOFT_LOGIC/flex/flex.bin -f hex -o build/demo_flex_bs.hex; \
+		BS_ARG="+bitstream_hex=build/demo_flex_bs.hex"; \
+	fi; \
+	vvp build/demo_flex.icarus.sim +fw_hex=../firmware/efpga_flex_demo/neorv32_raw_exe.hex \
+		+timeout_ms=$(DEMO_TIMEOUT_MS) $$BS_ARG | tee build/demo_flex.icarus.log
+	@grep -F 'FLEX DEMO PASS' build/demo_flex.icarus.log
+	@grep -F '[DEMO-TB] Simulation successful!' build/demo_flex.icarus.log
+endif
+
+demo_xfmr: demo_efpga_mirror vhdl_to_verilog $(RTL_AXI_SIM)
+	@mkdir -p build
+	@echo "[DEMO] Building bare-metal efpga_xfmr_demo firmware (RISCV_PREFIX=$(DEMO_RISCV_PREFIX)) ..."
+	@$(MAKE) -C ../firmware/efpga_xfmr_demo clean hex SIM_FAST_UART=1 RISCV_PREFIX=$(DEMO_RISCV_PREFIX)
+ifeq ($(SIMULATOR),xsim)
+	@python3 src/sim/run_efpga_demo_xsim.py --demo xfmr \
+		--fw-hex ../firmware/efpga_xfmr_demo/neorv32_raw_exe.hex \
+		--pdk-root $(PDK_ROOT) --timeout-ms $(DEMO_TIMEOUT_MS) \
+		$(if $(filter 1,$(REAL_FABRIC)),--real-fabric,)
+else
+	@echo "[DEMO] Compiling DI-OWAS + Transformer $(if $(filter 1,$(REAL_FABRIC)),REAL OWAS_Fabric,fast RTL harness) (iverilog) ..."
+	@EFPGA_FLIST="$(EFPGA_MIRROR_DIR)/FILE_LISTS/$(if $(filter 1,$(REAL_FABRIC)),efpga_subsystem.f,efpga_subsystem_xfmr_harness.f)"; \
+	EFPGA_SRCS=$$(awk '!/^[[:space:]]*(#|$$)/ {print "$(EFPGA_MIRROR_DIR)/" $$0}' "$$EFPGA_FLIST"); \
+	iverilog $(SIM_DEFINES) $(if $(filter 1,$(REAL_FABRIC)),-DREAL_FABRIC=1,) -g2012 -s diowas_efpga_demo_tb \
+		-I src/sim -o build/demo_xfmr.icarus.sim $(FILES_DEMO_SOC_BASE) $$EFPGA_SRCS
+	@BS_ARG=""; \
+	if [ "$(REAL_FABRIC)" = "1" ]; then \
+		python3 ../../vendor/efpga_subsystem/SW_TOOLS/bin_to_mem.py \
+			../../vendor/efpga_subsystem/SOFT_LOGIC/transformer/transformer.bin -f hex -o build/demo_xfmr_bs.hex; \
+		BS_ARG="+bitstream_hex=build/demo_xfmr_bs.hex"; \
+	fi; \
+	vvp build/demo_xfmr.icarus.sim +fw_hex=../firmware/efpga_xfmr_demo/neorv32_raw_exe.hex \
+		+timeout_ms=$(DEMO_TIMEOUT_MS) $$BS_ARG | tee build/demo_xfmr.icarus.log
+	@grep -F 'XFMR DEMO PASS' build/demo_xfmr.icarus.log
+	@grep -F '[DEMO-TB] Simulation successful!' build/demo_xfmr.icarus.log
+endif
+
 # =============================
 # = General helpers and tools =
 # =============================
@@ -179,6 +266,10 @@ help:
 	@echo " sim_fpga        - run the default testbench (for FPGA/plain RTL techn)"
 	@echo " sim_asic        - run the default testbench (for ASIC)"
 	@echo "                   add WAVEDUMP=1 to dump all signals to diowas_tb.vcd (large)"
+	@echo " demo_flex       - run bare-metal NEORV32 eFPGA Flex CNN demo (fast harness by default;"
+	@echo "                   pass SIMULATOR=xsim REAL_FABRIC=1 for real gate-level OWAS_Fabric)"
+	@echo " demo_xfmr       - run bare-metal NEORV32 eFPGA Transformer GEMM demo (fast harness by default;"
+	@echo "                   pass SIMULATOR=xsim REAL_FABRIC=1 for real gate-level OWAS_Fabric)"
 	@echo ""
 	@echo "FPGA emulation targets (Vivado):"
 	@echo " fpga_project    - (re-)create Vivado project"
@@ -212,4 +303,4 @@ clean: fpga_clean
 	make -C ../BHsensorIF clean
 	make -C ../dc_camera_if clean
 	rm -f *.log *.sim
-	rm -rf $(SIM_AXI_DIR)
+	rm -rf $(SIM_AXI_DIR) build/demo_* build/xsim_demo_*
