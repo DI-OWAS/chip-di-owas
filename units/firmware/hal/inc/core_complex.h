@@ -12,6 +12,7 @@
 /**@{*/
 void hal_cpu_init(int uart_baud);
 void hal_cpu_delay_ms(uint32_t time_ms);
+void hal_cpu_delay_cycles(uint32_t cycles);
 /**@}*/
 
 
