@@ -634,12 +634,12 @@ module diowas_top_tb;
       end
 
       // Cold-boot control and isolation status (BitBang idle, Slot 0 decoupled, no faults)
-      // Bit [2] (dma_active) is masked because unconfigured fabric AXI_M valid pins are X before bitstream load.
       jtag_riscv_memory_rd(32'hF0000004, jtag_rdata); // GLOBAL_CTRL
       if (jtag_rdata !== 32'h00000000) begin
         $display("[TB] ERROR! eFPGA GLOBAL_CTRL reset mismatch: got 0x%08h, expected 0x00000000!", jtag_rdata);
         i = i + 1;
       end
+      // Bit [2] (dma_active) is masked because unconfigured fabric AXI_M valid pins are X before bitstream load.
       jtag_riscv_memory_rd(32'hF0001008, jtag_rdata); // SLOT0_STATUS
       if ((jtag_rdata[1:0] !== 2'b01) || (jtag_rdata[31:3] !== 29'd0)) begin
         $display("[TB] ERROR! eFPGA SLOT0_STATUS reset mismatch: got 0x%08h (expected decoupled, no faults)!", jtag_rdata);
