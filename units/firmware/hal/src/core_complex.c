@@ -27,3 +27,17 @@ void hal_cpu_delay_ms(uint32_t time_ms) {
   neorv32_aux_delay_ms(neorv32_sysinfo_get_clk(), time_ms);
 }
 
+
+/**********************************************************************//**
+ * Busy-wait for at least the given number of CPU clock cycles.
+ *
+ * @param[in] cycles Minimum number of CPU clock cycles to wait.
+ **************************************************************************/
+void hal_cpu_delay_cycles(uint32_t cycles) {
+
+  uint64_t start = neorv32_cpu_get_cycle();
+  while ((neorv32_cpu_get_cycle() - start) < (uint64_t)cycles) {
+    asm volatile ("nop");
+  }
+}
+

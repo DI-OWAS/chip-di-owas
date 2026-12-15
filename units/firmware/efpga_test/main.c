@@ -13,12 +13,6 @@
 // NEORV32 CFS RESET_CTRL bitmask for all eFPGA domains (bits [12:8]: CON0, CON1, FAB, SLOT, NPU)
 #define CFS_RESET_EFPGA_MASK   0x00001F00U
 
-static void short_delay(uint32_t cycles) {
-  for (volatile uint32_t k = 0; k < cycles; k++) {
-    asm volatile ("nop");
-  }
-}
-
 int main(void) {
   int errors = 0;
   mmio_efpga_manager_t *mgr = EFPGA_MGR(EFPGA_MGR_BASE);
@@ -138,9 +132,9 @@ int main(void) {
 
   // Top-level eFPGA domain reset isolation via NEORV32 CFS RESET_CTRL[12:8]
   NEORV32_CFS->REG[0] = CFS_RESET_EFPGA_MASK;
-  short_delay(16U);
+  hal_cpu_delay_cycles(16U);
   NEORV32_CFS->REG[0] = 0U;
-  short_delay(16U);
+  hal_cpu_delay_cycles(16U);
 
   if (mgr->CONFIG_COUNT != 0U || mgr->DEBUG_OUT != 0U || mgr->PMP[0].BASE != 0U) {
     neorv32_uart0_printf("ERR: RESET_CTRL[12:8] did not clear eFPGA state (cnt=%u dbg=0x%x pmp0=0x%x)\r\n",
