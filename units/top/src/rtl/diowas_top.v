@@ -59,9 +59,9 @@ module diowas_top (
   output  [7:0] efpga_io_out_o,
   output  [7:0] efpga_io_oe_o,
   input   [7:0] efpga_io_in_i,
-  // eFGPA Bitbang config adapter
-  input         efpga_cfg_sclk_i,
-  input         efpga_cfg_sdata_i
+  // eFPGA UART configuration adapter
+  input         efpga_cfg_rx_i,
+  output        efpga_cfg_led_o
 );
 
   // --------------------------------------------
@@ -680,18 +680,17 @@ module diowas_top (
   assign axi_efpga_arvalid = 1'b0;
   assign axi_efpga_rready  = 1'b0;
   assign efpga_io_out_o  = 8'b0;
-  assign efpga_io_oe_o  = 8'b0;
+  assign efpga_io_oe_o   = 8'b0;
+  assign efpga_cfg_led_o = 1'b0;
   assign efpga_usr_irq_o = 4'b0;
   assign efpga_fault_irq_o = 1'b0;
 `else
   efpga_subsystem_top efpga_subsystem_top_inst (
     // Global Clock & Synchronized System Resets
-    .clk_i               (clk_i),
-    .rst_efpga_connector_n_i ( system_resetn[RESET_EFPGA_CON0]), // Active-Low Reset for eFPGA AXI Connector (Manager, Decouplers, Watchdogs, Bridges)
-    .rst_efpga_connector_i   (~system_resetn[RESET_EFPGA_CON1]), // Active-High Reset for eFPGA AXI Register Slices (Forencich IP)
-    .rst_efpga_fabric_n_i    ( system_resetn[RESET_EFPGA_FAB]),  // Active-Low Configuration FSM Reset for eFPGA Fabric
-    .rst_efpga_slot_n_i      ( system_resetn[RESET_EFPGA_SLOT]), // Active-Low Soft Resets for eFPGA User Softlogic Slots (4 bit vector)
-    .rst_efpga_npu_n_i       ( system_resetn[RESET_EFPGA_NPU]),  // Active-Low Reset for Hardened NPU Complex
+    .clk_i                   (clk_i),
+    .rst_efpga_connector_n_i (system_resetn[RESET_EFPGA_CON0]),      // Active-Low Reset for eFPGA AXI Connector (Manager, Decouplers, Watchdogs, Bridges)
+    .rst_efpga_fabric_n_i    (system_resetn[RESET_EFPGA_FAB]),       // Active-Low Configuration FSM Reset for eFPGA Fabric
+    .rst_efpga_slot_n_i      ({4{system_resetn[RESET_EFPGA_SLOT]}}), // Active-Low Soft Resets for eFPGA User Softlogic Slots (4-bit vector)
      // 1. AXI4-Lite Slave: Global Manager Interface
     .s_axil_mgr_awaddr   (axil_efpga_cfg_awaddr),
     .s_axil_mgr_awprot   (axil_efpga_cfg_awprot),
@@ -772,9 +771,9 @@ module diowas_top (
     .pmod_io_i           (efpga_io_in_i),
     .pmod_io_o           (efpga_io_out_o),
     .pmod_io_oe_o        (efpga_io_oe_o),
-    // Bitbang configuration adapter
-    .efpga_cfg_sclk_i    (efpga_cfg_sclk_i),
-    .efpga_cfg_sdata_i   (efpga_cfg_sdata_i),
+    // UART configuration adapter & activity LED
+    .efpga_cfg_rx_i      (efpga_cfg_rx_i),
+    .efpga_cfg_led_o     (efpga_cfg_led_o),
     // user interrupt
     .efpga_usr_irq_o     (efpga_usr_irq_o), // 4 bit vector
     .efpga_fault_irq_o   (efpga_fault_irq_o) // single bit connection

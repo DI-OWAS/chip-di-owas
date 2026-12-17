@@ -36,15 +36,17 @@ extern "C" {
 
 /* -----------------------------------------------------------------------------------------------
  * Top-Level Reset Controller (NEORV32_CFS->REG[0] @ 0xFFEB_0000, active-HIGH reset bits)
- * Note: On DI-OWAS, EFPGA_MGR->SLOT_RESET (0xF000_1000) is unmapped; resets use CFS->REG[0].
+ * Note: On DI-OWAS, EFPGA_MGR->SLOT_RESET (0xF000_1000) is RO 0; resets use CFS->REG[0].
+ * In V2 efpga_subsystem_top, Forencich slice reset is folded into CON0 and the NPU is reset-free,
+ * so CON1 (bit 9) and NPU (bit 12) are reserved/unused.
  * ----------------------------------------------------------------------------------------------- */
 #define OWAS_CFS_RST_OCTRAM              (1U << 7)
 #define OWAS_CFS_RST_EFPGA_CON0          (1U << 8)
-#define OWAS_CFS_RST_EFPGA_CON1          (1U << 9)
+#define OWAS_CFS_RST_EFPGA_CON1          (1U << 9)   /* Reserved in V2 (folded into CON0) */
 #define OWAS_CFS_RST_EFPGA_FAB           (1U << 10)
 #define OWAS_CFS_RST_EFPGA_SLOT          (1U << 11)
-#define OWAS_CFS_RST_EFPGA_NPU           (1U << 12)
-#define OWAS_CFS_RST_SLOT_NPU_MASK       (OWAS_CFS_RST_EFPGA_SLOT | OWAS_CFS_RST_EFPGA_NPU)
+#define OWAS_CFS_RST_EFPGA_NPU           (1U << 12)  /* Reserved in V2 (reset-free NPU) */
+#define OWAS_CFS_RST_SLOT_NPU_MASK       OWAS_CFS_RST_EFPGA_SLOT
 #define OWAS_OCTRAM_INIT_CYCLES          1100000U      /* >20 ms OctalMemoryController_quad power-up reset at 50 MHz */
 
 /* -----------------------------------------------------------------------------------------------
@@ -59,7 +61,8 @@ extern "C" {
 #define OWAS_GPIO_EFPGA_IRQ_MASK         (OWAS_GPIO_EFPGA_FAULT_IRQ | OWAS_GPIO_EFPGA_DONE_IRQ)
 
 /* -----------------------------------------------------------------------------------------------
- * OWAS_Fabric Bitstream Geometry (exact raw .bin size — NEVER append trailing zero padding!)
+ * V2 OWAS_Fabric Bitstream Geometry (exact raw .bin size — NEVER append trailing zero padding!)
+ * Verified against V2 OWAS_Fabric bitStreamSpec (11 cols x 47 q_of_n(2,9) frames x 18 rows).
  * ----------------------------------------------------------------------------------------------- */
 #define OWAS_EFPGA_FABRIC_COLS           11U           /* X0 west IO + X1..X9 CLBs + X10 east NPU */
 #define OWAS_EFPGA_FABRIC_ROWS           18U           /* 16 interior + 2 border rows */
@@ -81,6 +84,7 @@ extern "C" {
 #define OWAS_EFPGA_DBG_RST_RELEASE       0x00000001U
 #define OWAS_EFPGA_DECOUPLE_TIMEOUT      10000U
 #define OWAS_EFPGA_RESET_HOLD_CYCLES     64U
+#define OWAS_EFPGA_CFG_FINISH_SPINS      4096U
 
 /* Return codes for owas_efpga_boot() and owas_efpga_wait_done_irq() */
 #define OWAS_EFPGA_OK                    0
@@ -92,6 +96,9 @@ extern "C" {
 #define OWAS_EFPGA_ERR_STILL_DECOUPLED  -6
 #define OWAS_EFPGA_ERR_TIMEOUT          -7
 #define OWAS_EFPGA_ERR_FAULT            -8
+#define OWAS_EFPGA_ERR_UART_BUSY        -9
+#define OWAS_EFPGA_ERR_CFG_INCOMPLETE   -10
+#define OWAS_EFPGA_ERR_FAULT_LOCKED     -11
 
 /* Software-latched pending eFPGA IRQ flags updated by owas_efpga_gpio_isr(). */
 static volatile uint32_t owas_efpga_irq_flags_ = 0U;
@@ -129,7 +136,10 @@ static inline void owas_efpga_irq_init(void) {
     neorv32_cpu_csr_set(CSR_MSTATUS, 1U << CSR_MSTATUS_MIE);
 }
 
-/* Stream raw .bin bytes into CONFIG_DATA while keeping the slot decoupled, and verify CONFIG_COUNT. */
+/* Stream raw .bin bytes into CONFIG_DATA while keeping the slot decoupled.
+ * Guards against external UART preemption, relies on V2 efpga_manager AXI-Lite backpressure
+ * (SelfWriteReady), verifies CONFIG_COUNT, waits for ConfigFSM idle, and checks AXI_CONFIGURED.
+ */
 static inline int owas_efpga_stream_bitstream_isolated(uintptr_t mgr_base,
                                                        const uint8_t *bitstream,
                                                        size_t byte_count) {
@@ -137,9 +147,13 @@ static inline int owas_efpga_stream_bitstream_isolated(uintptr_t mgr_base,
         ((byte_count % OWAS_EFPGA_FRAME_WORD_BYTES) != 0U)) {
         return OWAS_EFPGA_ERR_BITSTREAM_LEN;
     }
+    if (efpga_subsystem_is_uart_config_active(mgr_base)) {
+        return OWAS_EFPGA_ERR_UART_BUSY;
+    }
 
     mmio_efpga_manager_t *mgr = EFPGA_MGR(mgr_base);
     uint32_t words = (uint32_t)(byte_count / OWAS_EFPGA_FRAME_WORD_BYTES);
+    efpga_subsystem_clear_config_status(mgr_base, true, false, false);
     uint32_t cnt_before = mgr->CONFIG_COUNT;
 
     if (((uintptr_t)bitstream & OWAS_EFPGA_WORD_ALIGN_MASK) == 0U) {
@@ -159,7 +173,25 @@ static inline int owas_efpga_stream_bitstream_isolated(uintptr_t mgr_base,
     }
 
     uint32_t cnt_written = mgr->CONFIG_COUNT - cnt_before;
-    return (cnt_written == words) ? OWAS_EFPGA_OK : OWAS_EFPGA_ERR_CONFIG_COUNT;
+    if (cnt_written != words) {
+        return OWAS_EFPGA_ERR_CONFIG_COUNT;
+    }
+
+    if (efpga_subsystem_wait_config_idle(mgr_base, OWAS_EFPGA_CFG_FINISH_SPINS) != EFPGA_OK) {
+        return OWAS_EFPGA_ERR_UART_BUSY;
+    }
+
+    efpga_subsystem_config_status_t cfg;
+    if (efpga_subsystem_get_config_status(mgr_base, &cfg) != EFPGA_OK) {
+        return OWAS_EFPGA_ERR_CFG_INCOMPLETE;
+    }
+    if (cfg.uart_in_progress || cfg.last_src_is_uart) {
+        return OWAS_EFPGA_ERR_UART_BUSY;
+    }
+    if (!cfg.axi_configured || (cfg.fsm_state != EFPGA_CONFIG_FSM_UNSYNCED)) {
+        return OWAS_EFPGA_ERR_CFG_INCOMPLETE;
+    }
+    return OWAS_EFPGA_OK;
 }
 
 /* Universal DI-OWAS bring-up sequence supporting dual PMP regions:
@@ -172,12 +204,10 @@ static inline int owas_efpga_boot_ex(const uint8_t *bitstream,
                                      uint32_t pmp0_limit,
                                      uint32_t pmp1_base,
                                      uint32_t pmp1_limit) {
-    mmio_efpga_manager_t *mgr = EFPGA_MGR(OWAS_EFPGA_MGR_BASE);
-
     if (efpga_subsystem_init(OWAS_EFPGA_MGR_BASE) != OWAS_EFPGA_EXPECTED_HW_VER) {
         return OWAS_EFPGA_ERR_NO_MGR;
     }
-    if (efpga_subsystem_decouple(OWAS_EFPGA_MGR_BASE, true, OWAS_EFPGA_DECOUPLE_TIMEOUT) != 0) {
+    if (efpga_subsystem_decouple(OWAS_EFPGA_MGR_BASE, true, OWAS_EFPGA_DECOUPLE_TIMEOUT) != EFPGA_OK) {
         return OWAS_EFPGA_ERR_DECOUPLE;
     }
 
@@ -204,7 +234,7 @@ static inline int owas_efpga_boot_ex(const uint8_t *bitstream,
     if (pmp0_limit > pmp0_base) {
         if (efpga_subsystem_set_pmp_region(OWAS_EFPGA_MGR_BASE, 0U,
                                            pmp0_base, pmp0_limit,
-                                           true, true, false, false) != 0) {
+                                           true, true, false, false) != EFPGA_OK) {
             return OWAS_EFPGA_ERR_PMP;
         }
         any_pmp = true;
@@ -212,23 +242,25 @@ static inline int owas_efpga_boot_ex(const uint8_t *bitstream,
     if (pmp1_limit > pmp1_base) {
         if (efpga_subsystem_set_pmp_region(OWAS_EFPGA_MGR_BASE, 1U,
                                            pmp1_base, pmp1_limit,
-                                           true, false, false, false) != 0) {
+                                           true, false, false, false) != EFPGA_OK) {
             return OWAS_EFPGA_ERR_PMP;
         }
         any_pmp = true;
     }
-    if (any_pmp) {
-        mgr->SLOT_CTRL |= EFPGA_SLOT_CTRL_PMP_EN;
-    } else {
-        mgr->SLOT_CTRL &= ~EFPGA_SLOT_CTRL_PMP_EN;
+    if (efpga_subsystem_set_pmp_enable(OWAS_EFPGA_MGR_BASE, any_pmp) != EFPGA_OK) {
+        return OWAS_EFPGA_ERR_PMP;
     }
 
-    mgr->SLOT_CTRL |= EFPGA_SLOT_CTRL_USR_IRQ_EN;
-    efpga_subsystem_recouple(OWAS_EFPGA_MGR_BASE);
+    efpga_subsystem_set_usr_irq_en(OWAS_EFPGA_MGR_BASE, true);
 
-    efpga_subsystem_slot_state_t st;
-    efpga_subsystem_get_slot_state(OWAS_EFPGA_MGR_BASE, &st);
-    if (st.is_decoupled) {
+    int rc = efpga_subsystem_recouple_checked(OWAS_EFPGA_MGR_BASE, OWAS_EFPGA_DECOUPLE_TIMEOUT);
+    if (rc != EFPGA_OK) {
+        if (rc == EFPGA_ERR_UART_BUSY) {
+            return OWAS_EFPGA_ERR_UART_BUSY;
+        }
+        if (rc == EFPGA_ERR_FAULT_LOCKED) {
+            return OWAS_EFPGA_ERR_FAULT_LOCKED;
+        }
         return OWAS_EFPGA_ERR_STILL_DECOUPLED;
     }
 

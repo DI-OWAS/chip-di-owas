@@ -21,12 +21,13 @@
 
 .DEFAULT_GOAL := help
 
-MODE            ?= harness
-FAST_SOC        ?= 0
-TIMEOUT_MS      ?= 40
-FULL_TIMEOUT_MS ?= 600000
-MAX_NEW_TOKENS  ?= 0
-SMOKE_LAYERS    ?= 0
+MODE             ?= harness
+FAST_SOC         ?= 0
+FABRIC_INIT_SEED ?= 1
+TIMEOUT_MS       ?= 40
+FULL_TIMEOUT_MS  ?= 600000
+MAX_NEW_TOKENS   ?= 0
+SMOKE_LAYERS     ?= 0
 
 PYTHON ?= $(shell \
 	if command -v python3 >/dev/null 2>&1; then echo python3; \
@@ -96,6 +97,7 @@ OWAS_Fabric/Tile/EXT_PMOD/EXT_PMOD_BEL.v \
 OWAS_Fabric/Tile/NPU_CTRL_CFG/NPU_CTRL_CFG_BEL.v \
 OWAS_Fabric/Tile/NPU_ACCUM_N/NPU_ACCUM_SRAM_BEL.v \
 OWAS_Fabric/Tile/NPU_SLICE/NPU_SLICE_DATA_SRAM_BEL.v \
+TEST/SoftLogic/common/NPU_SLICE_DATA_SRAM_BEL_1P.v \
 OWAS_Fabric/Tile/SOC_DEBUG_IO/SOC_DEBUG_CTRL_BEL.v
 
 FLEX_HARNESS_V = \
@@ -152,12 +154,17 @@ help:
 prep_mirror:
 	@if [ ! -f $(EFPGA_MIRROR)/TEST/SoftLogic/transformer/eFPGA_top_xfmr_harness.v ] || \
 	    [ ! -f $(EFPGA_MIRROR)/TEST/SoftLogic/flex/eFPGA_top_flex_harness.v ] || \
+	    [ ! -f $(EFPGA_MIRROR)/TEST/SoftLogic/common/NPU_SLICE_DATA_SRAM_BEL_1P.v ] || \
 	    [ ! -f $(YOLO_TB_V) ] || [ ! -f $(LLM_TB_V) ]; then \
 		$(EFPGA_DIR)/scripts/generate_verilog_mirror.sh -e none; \
 	fi
 
 prep_soc: prep_mirror
+ifeq ($(FAST_SOC),1)
+	@$(MAKE) -C $(REPO_ROOT)/units/core_complex vhdl_to_verilog
+else
 	@$(MAKE) -C $(TOP_DIR) vhdl_to_verilog
+endif
 
 prep_yolo_mem:
 	@if [ ! -f $(YOLO_REF_DIR)/yolo_weights_axi.mem ] || [ ! -f $(YOLO_REF_DIR)/yolo_l1_in_axi.mem ]; then \
@@ -180,11 +187,21 @@ flex: prep_soc $(RTL_AXI_SIM)
 	@echo "[DEMO] Building Multi-Tile Flex CNN firmware (RISCV_PREFIX=$(RISCV_PREFIX))..."
 	@$(MAKE) -C ../flex_net clean hex SIM_FAST_UART=1 RISCV_PREFIX=$(RISCV_PREFIX)
 ifeq ($(MODE),bitstream)
+	@echo "[DEMO] Generating simulation-only post-config random 0/1 FLUT sync_ff init (seed=$(FABRIC_INIT_SEED))..."
+	@$(PYTHON) ../tools/gen_fabric_init.py \
+		--efpga-top $(EFPGA_MIRROR)/OWAS_Fabric/Fabric/eFPGA_top.v \
+		--efpga $(EFPGA_MIRROR)/OWAS_Fabric/Fabric/eFPGA.v \
+		--seed $(FABRIC_INIT_SEED) \
+		-o $(BUILD_DIR)/init_fabric_cold.vh
 	@echo "[DEMO] Compiling DI-OWAS + REAL 144-tile OWAS_Fabric (iverilog -g2012)..."
 	@EFPGA_SRCS=$$(awk '{sub(/\r$$/, "")} !/^[[:space:]]*(#|$$)/ {print "$(EFPGA_MIRROR)/" $$0}' $(EFPGA_MIRROR)/FILE_LISTS/efpga_subsystem.f); \
-	iverilog $(SIM_DEFINES) -DREAL_FABRIC=1 -g2012 -s demo_tb -I $(TOP_DIR)/src/sim \
+	iverilog $(SIM_DEFINES) -DREAL_FABRIC=1 -g2012 -s demo_tb -I $(TOP_DIR)/src/sim -I $(BUILD_DIR) \
 		-o $(BUILD_DIR)/flex_bitstream.sim $(SOC_RTL_BASE) $(RTL_AXI_SIM) $$EFPGA_SRCS
 	@BS_BIN="$(EFPGA_DIR)/SOFT_LOGIC/flex/flex.bin"; \
+	if [ ! -f "$$BS_BIN" ]; then \
+		echo "[DEMO] ERROR: $$BS_BIN not found (rebuild V2 OWAS_Fabric bitstream first or use MODE=harness)"; \
+		exit 1; \
+	fi; \
 	BS_BYTES=$$($(PYTHON) -c "import os,sys; print(os.path.getsize(sys.argv[1]))" "$$BS_BIN"); \
 	$(PYTHON) ../tools/bin_to_hex.py "$$BS_BIN" -o $(BUILD_DIR)/flex_bs.hex; \
 	vvp $(BUILD_DIR)/flex_bitstream.sim +fw_hex=../flex_net/neorv32_raw_exe.hex \
@@ -209,11 +226,21 @@ xfmr: prep_soc $(RTL_AXI_SIM)
 	@echo "[DEMO] Building Multi-Tile Transformer FFN firmware (RISCV_PREFIX=$(RISCV_PREFIX))..."
 	@$(MAKE) -C ../transformer_net clean hex SIM_FAST_UART=1 RISCV_PREFIX=$(RISCV_PREFIX)
 ifeq ($(MODE),bitstream)
+	@echo "[DEMO] Generating simulation-only post-config random 0/1 FLUT sync_ff init (seed=$(FABRIC_INIT_SEED))..."
+	@$(PYTHON) ../tools/gen_fabric_init.py \
+		--efpga-top $(EFPGA_MIRROR)/OWAS_Fabric/Fabric/eFPGA_top.v \
+		--efpga $(EFPGA_MIRROR)/OWAS_Fabric/Fabric/eFPGA.v \
+		--seed $(FABRIC_INIT_SEED) \
+		-o $(BUILD_DIR)/init_fabric_cold.vh
 	@echo "[DEMO] Compiling DI-OWAS + REAL 144-tile OWAS_Fabric (iverilog -g2012)..."
 	@EFPGA_SRCS=$$(awk '{sub(/\r$$/, "")} !/^[[:space:]]*(#|$$)/ {print "$(EFPGA_MIRROR)/" $$0}' $(EFPGA_MIRROR)/FILE_LISTS/efpga_subsystem.f); \
-	iverilog $(SIM_DEFINES) -DREAL_FABRIC=1 -g2012 -s demo_tb -I $(TOP_DIR)/src/sim \
+	iverilog $(SIM_DEFINES) -DREAL_FABRIC=1 -g2012 -s demo_tb -I $(TOP_DIR)/src/sim -I $(BUILD_DIR) \
 		-o $(BUILD_DIR)/xfmr_bitstream.sim $(SOC_RTL_BASE) $(RTL_AXI_SIM) $$EFPGA_SRCS
 	@BS_BIN="$(EFPGA_DIR)/SOFT_LOGIC/transformer/transformer.bin"; \
+	if [ ! -f "$$BS_BIN" ]; then \
+		echo "[DEMO] ERROR: $$BS_BIN not found (rebuild V2 OWAS_Fabric bitstream first or use MODE=harness)"; \
+		exit 1; \
+	fi; \
 	BS_BYTES=$$($(PYTHON) -c "import os,sys; print(os.path.getsize(sys.argv[1]))" "$$BS_BIN"); \
 	$(PYTHON) ../tools/bin_to_hex.py "$$BS_BIN" -o $(BUILD_DIR)/xfmr_bs.hex; \
 	vvp $(BUILD_DIR)/xfmr_bitstream.sim +fw_hex=../transformer_net/neorv32_raw_exe.hex \

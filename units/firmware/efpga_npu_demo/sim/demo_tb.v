@@ -224,9 +224,16 @@ module demo_tb;
     .efpga_io_out_o     (),
     .efpga_io_oe_o      (),
     .efpga_io_in_i      (8'h00),
-    .efpga_cfg_sclk_i   (1'b0),
-    .efpga_cfg_sdata_i  (1'b0)
+    .efpga_cfg_rx_i     (1'b1),
+    .efpga_cfg_led_o    ()
   );
+
+  // Minimal post-config random 0/1 power-on init strictly for FLUT sync_ff.Q (works for TB & firmware config)
+`ifdef REAL_FABRIC
+  always @(posedge diowas_top_dut.efpga_subsystem_top_inst.efpga_axi_configured) begin
+`include "init_fabric_cold.vh"
+  end
+`endif
 
 `ifdef DEMO_SLOW_UART
   localparam integer TB_BAUD_RATE = UART_STD_BAUD;
@@ -452,6 +459,7 @@ module demo_tb;
       fw_img[w_idx] = 32'h00000000;
     end
     $display("[DEMO-TB] Loading firmware image '%0s' into SRAM0 (0x0000_0000)...", fw_hex_path);
+    $fflush();
     $readmemh(fw_hex_path, fw_img);
 
     // Backdoor-populate IHP 4096x8 byte-lane SRAM macros (SRAM0 = code, SRAM1 = zeroed data)
@@ -534,6 +542,7 @@ module demo_tb;
     end
     $display("[DEMO-TB] REAL_FABRIC=1: Injecting '%0s' (%0d exact bytes / %0d words) into OWAS_Fabric...",
              bs_hex_path, bs_bytes, bs_bytes / WORD_BYTES);
+    $fflush();
     $readmemh(bs_hex_path, bs_mem);
 
     @(negedge clk);
@@ -544,17 +553,20 @@ module demo_tb;
     for (bs_i = 0; bs_i < bs_bytes; bs_i = bs_i + WORD_BYTES) begin
       bs_word = {bs_mem[bs_i], bs_mem[bs_i+1], bs_mem[bs_i+2], bs_mem[bs_i+3]};
       @(negedge clk);
+      while (diowas_top_dut.efpga_subsystem_top_inst.fabric_inst.SelfWriteReady !== 1'b1) begin
+        @(negedge clk);
+      end
       force diowas_top_dut.efpga_subsystem_top_inst.fabric_inst.SelfWriteData   = bs_word;
       force diowas_top_dut.efpga_subsystem_top_inst.fabric_inst.SelfWriteStrobe = 1'b1;
       @(negedge clk);
       force diowas_top_dut.efpga_subsystem_top_inst.fabric_inst.SelfWriteStrobe = 1'b0;
-      @(negedge clk);
     end
 
     repeat (BS_POST_SETTLE_CYCLES) @(negedge clk);
     release diowas_top_dut.efpga_subsystem_top_inst.fabric_inst.SelfWriteData;
     release diowas_top_dut.efpga_subsystem_top_inst.fabric_inst.SelfWriteStrobe;
     $display("[DEMO-TB] REAL_FABRIC=1: Bitstream injection complete at t=%0t.", $time);
+    $fflush();
 `endif
 
     // Jump NEORV32 directly to SRAM0 (0x0000_0000) and run demo firmware
