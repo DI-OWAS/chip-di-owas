@@ -167,7 +167,6 @@ help:
 	@echo " help            - show this text"
 	@echo " info            - show configuration/variables"
 	@echo " clean           - remove all local build artifacts"
-	@echo " patch           - apply submodule patches"
 	@echo ""
 	@echo "RTL targets:"
 	@echo " vhdl_to_verilog - convert VHDL core files to a single Verilog module"
@@ -198,12 +197,6 @@ info:
 	@echo "RTL_BHORIZON    = $(RTL_BHORIZON)"
 	@echo "RTL_DCVISION    = $(RTL_DCVISION)"
 	@echo "RTL_TOP         = $(RTL_TOP)"
-
-patch:
-	@echo "Patching submodules..."
-	@git -C ../../vendor/verilog-axi apply --reverse --check $(CURDIR)/verilog-axi.patch 2>/dev/null || \
-		git -C ../../vendor/verilog-axi apply $(CURDIR)/verilog-axi.patch
-	@touch patch
 
 clean: fpga_clean
 	make -C ../core_complex clean
