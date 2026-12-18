@@ -1,6 +1,6 @@
 /******************************************************************************
  * @file    DC_CNNLayer_Concat.h
- * @authors Oleksandr Karpenko
+ * @authors Oleksandr Karpenko, Frederik Lange, Maximilian Singh
  *          DC Vision Systems GmbH
  * @brief   Concatenation layer for neural networks
  * @version 1.0.0
