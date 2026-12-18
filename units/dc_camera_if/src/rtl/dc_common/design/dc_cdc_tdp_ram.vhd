@@ -1,15 +1,11 @@
---============================================================================================
--- Copyright:
---   2026 DC Vision Systems GmbH
-
---============================================================================================
+--------------------------------------------------------------------------------
+-- DI-OWAS Project
+--
+-- Copyright (c) 2026 DC Vision Systems GmbH
+-- SPDX-License-Identifier: Apache-2.0
+--------------------------------------------------------------------------------
 -- Description:
---============================================================================================
--- Authors:
---   Frederik Lange, David Madlener, Maximilian Singh,
---============================================================================================
-
-
+--------------------------------------------------------------------------------
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -69,7 +65,7 @@ architecture behavioral of dc_cdc_tdp_ram is
 
 	type RAM_memory is array (0 to RAM_depth - 1) of std_logic_vector(g_data_width - 1 downto 0);
 
-    signal memory : RAM_memory := (others => g_data_init(g_data_width-1 downto 0));
+    signal memory : RAM_memory;
 
 	attribute ram_style : string;
 	attribute ram_style of memory : signal is g_ram_style;

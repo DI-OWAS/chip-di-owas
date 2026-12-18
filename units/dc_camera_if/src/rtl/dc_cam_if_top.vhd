@@ -1,12 +1,11 @@
---============================================================================================
--- Copyright: 
---   2026 DC Vision Systems GmbH, all rights reserved
---============================================================================================
+--------------------------------------------------------------------------------
+-- DI-OWAS Project
+--
+-- Copyright (c) 2026 DC Vision Systems GmbH
+-- SPDX-License-Identifier: Apache-2.0
+--------------------------------------------------------------------------------
 -- Description:
---============================================================================================
--- Authors:
---   Frederik Lange, David Madlener, Maximilian Singh,
---============================================================================================
+--------------------------------------------------------------------------------
 
 library ieee;
   use ieee.std_logic_1164.all;
@@ -165,7 +164,7 @@ architecture arch_imp of dc_cam_if_top is
   -- signals
   --===================================================================================================================================   
   signal s_proc_maxi_write_address     : t_vec32(c_num_write_ports_maxi0 - 1 downto 0);
-  signal s_proc_maxi_write_data        : t_vec128(c_num_write_ports_maxi0 - 1 downto 0) := (others => (others => '0'));
+  signal s_proc_maxi_write_data        : t_vec128(c_num_write_ports_maxi0 - 1 downto 0);
   signal s_proc_maxi_write_first       : std_logic_vector(c_num_write_ports_maxi0 - 1 downto 0);
   signal s_proc_maxi_write_count       : t_vec12(c_num_write_ports_maxi0 - 1 downto 0);
   signal s_proc_maxi_write_empty       : std_logic_vector(c_num_write_ports_maxi0 - 1 downto 0);
