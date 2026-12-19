@@ -104,8 +104,12 @@ source $::env(DESIGN_DIR)/../constraints/psram_interface.sdc
 set_false_path -through $ext_rst_pin
 
 set_false_path -through [get_pins IOPad_io_status_led/*]
+set_false_path -through [get_pins IOPad_io_efpga_cfg_led/*]
 
 set_clock_groups -asynchronous \
                  -group [get_clocks EXT_CLK] \
                  -group [get_clocks DCV_CLK]
 
+
+# eFPGA macro timing model (macro timed from its .lib)
+source $::env(DESIGN_DIR)/../constraints/efpga_subsystem_top_model.sdc
