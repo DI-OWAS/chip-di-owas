@@ -16,6 +16,9 @@ from librelane.steps.yosys import Synthesis
 from librelane.steps.openroad import OpenROADStep
 from librelane.state import DesignFormat, State
 from librelane.steps.odb import OdbpyStep
+from librelane.steps.openroad import get_psm_error_count
+from librelane.common import aggregate_metrics
+from glob import glob
 from librelane.logging import info
 from librelane.steps.common_variables import dpl_variables
 
@@ -132,6 +135,22 @@ class MacroPDNStubs(OpenROADStep):
 
     def get_script_path(self):
         return os.path.join(os.path.dirname(__file__), "macro_pdn.tcl")
+
+    def run(self, state_in: State, **kwargs) -> Tuple[ViewsUpdate, MetricsUpdate]:
+        # Same metric extraction as OpenROAD.GeneratePDN, on the grid check that macro_pdn.tcl runs after the stubs.
+        views_updates, metrics_updates = super().run(state_in, **kwargs)
+        alerts = self.alerts or []
+        for report in glob(os.path.join(self.step_dir, "*-grid-errors.rpt")):
+            net = os.path.basename(report).split("-", maxsplit=1)[0]
+            count = 1
+            if all(alert.code != "PSM-0025" or not alert.message.startswith(net) for alert in alerts):
+                with open(report, encoding="utf8") as f:
+                    count = get_psm_error_count(f)
+            metrics_updates[f"design__power_grid_violation__count__net:{net}"] = count
+        return views_updates, aggregate_metrics(
+            metrics_updates,
+            {"design__power_grid_violation__count": (0, lambda x: sum(x))},
+        )
 
 
 
