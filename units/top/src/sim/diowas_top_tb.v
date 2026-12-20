@@ -684,13 +684,13 @@ module diowas_top_tb;
         i = i + 1;
       end
 
-      // Top-level eFPGA domain reset isolation via RESET_CTRL[12:8]
-      jtag_riscv_memory_wr(32'hFFEB0000, 32'h00001F00);
+      // Top-level eFPGA domain reset isolation via RESET_CTRL[13:8]
+      jtag_riscv_memory_wr(32'hFFEB0000, 32'h00003F00);
       jtag_riscv_memory_wr(32'hFFEB0000, 32'h00000000);
       jtag_riscv_memory_rd(32'hF000000C, tmp_data[0]); // CONFIG_COUNT
       jtag_riscv_memory_rd(32'hF0001010, tmp_data[1]); // SLOT0_DEBUG_OUT
       if ((tmp_data[0] !== 32'h00000000) || (tmp_data[1] !== 32'h00000000)) begin
-        $display("[TB] ERROR! eFPGA RESET_CTRL[12:8] reset check failed: COUNT=0x%08h DBG=0x%08h!", tmp_data[0], tmp_data[1]);
+        $display("[TB] ERROR! eFPGA RESET_CTRL[13:8] reset check failed: COUNT=0x%08h DBG=0x%08h!", tmp_data[0], tmp_data[1]);
         i = i + 1;
       end
 

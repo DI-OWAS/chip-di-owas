@@ -10,8 +10,8 @@
 #define EFPGA_STUB_SIGNATURE   0xDEADC0DEU
 #define EFPGA_EXPECTED_HW_VER  0xFAB00001U
 
-// NEORV32 CFS RESET_CTRL bitmask for eFPGA domains (V2 active: bit 8 CON0, bit 10 FAB, bit 11 SLOT; bits 9 & 12 reserved)
-#define CFS_RESET_EFPGA_MASK   0x00001F00U
+// NEORV32 CFS RESET_CTRL bitmask for eFPGA domains (V2 contiguous: bit 8 CON, bit 9 FAB, bits 13:10 SLOT3..0)
+#define CFS_RESET_EFPGA_MASK   0x00003F00U
 
 int main(void) {
   int errors = 0;
@@ -164,18 +164,18 @@ int main(void) {
   // Re-populate CONFIG_COUNT so the top-level CFS reset check verifies hardware reset clears it
   mgr->CONFIG_DATA = 0x00000000U;
 
-  // Top-level eFPGA domain reset isolation via NEORV32 CFS RESET_CTRL[12:8]
+  // Top-level eFPGA domain reset isolation via NEORV32 CFS RESET_CTRL[13:8]
   NEORV32_CFS->REG[0] = CFS_RESET_EFPGA_MASK;
   hal_cpu_delay_cycles(16U);
   NEORV32_CFS->REG[0] = 0U;
   hal_cpu_delay_cycles(16U);
 
   if (mgr->CONFIG_COUNT != 0U || mgr->DEBUG_OUT != 0U || mgr->PMP[0].BASE != 0U) {
-    neorv32_uart0_printf("ERR: RESET_CTRL[12:8] did not clear eFPGA state (cnt=%u dbg=0x%x pmp0=0x%x)\r\n",
+    neorv32_uart0_printf("ERR: RESET_CTRL[13:8] did not clear eFPGA state (cnt=%u dbg=0x%x pmp0=0x%x)\r\n",
                          mgr->CONFIG_COUNT, mgr->DEBUG_OUT, mgr->PMP[0].BASE);
     errors++;
   } else {
-    neorv32_uart0_printf("RESET_CTRL[12:8] isolation: OK\r\n");
+    neorv32_uart0_printf("RESET_CTRL[13:8] isolation: OK\r\n");
   }
 
   if (errors != 0) {

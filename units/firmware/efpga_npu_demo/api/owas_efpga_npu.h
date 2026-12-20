@@ -37,16 +37,18 @@ extern "C" {
 /* -----------------------------------------------------------------------------------------------
  * Top-Level Reset Controller (NEORV32_CFS->REG[0] @ 0xFFEB_0000, active-HIGH reset bits)
  * Note: On DI-OWAS, EFPGA_MGR->SLOT_RESET (0xF000_1000) is RO 0; resets use CFS->REG[0].
- * In V2 efpga_subsystem_top, Forencich slice reset is folded into CON0 and the NPU is reset-free,
- * so CON1 (bit 9) and NPU (bit 12) are reserved/unused.
+ * V2 contiguous eFPGA reset layout: bit 8 CON, bit 9 FAB, bits 13:10 independent SLOT3..SLOT0.
  * ----------------------------------------------------------------------------------------------- */
 #define OWAS_CFS_RST_OCTRAM              (1U << 7)
-#define OWAS_CFS_RST_EFPGA_CON0          (1U << 8)
-#define OWAS_CFS_RST_EFPGA_CON1          (1U << 9)   /* Reserved in V2 (folded into CON0) */
-#define OWAS_CFS_RST_EFPGA_FAB           (1U << 10)
-#define OWAS_CFS_RST_EFPGA_SLOT          (1U << 11)
-#define OWAS_CFS_RST_EFPGA_NPU           (1U << 12)  /* Reserved in V2 (reset-free NPU) */
-#define OWAS_CFS_RST_SLOT_NPU_MASK       OWAS_CFS_RST_EFPGA_SLOT
+#define OWAS_CFS_RST_EFPGA_CON           (1U << 8)
+#define OWAS_CFS_RST_EFPGA_FAB           (1U << 9)
+#define OWAS_CFS_RST_EFPGA_SLOT0         (1U << 10)
+#define OWAS_CFS_RST_EFPGA_SLOT1         (1U << 11)
+#define OWAS_CFS_RST_EFPGA_SLOT2         (1U << 12)
+#define OWAS_CFS_RST_EFPGA_SLOT3         (1U << 13)
+#define OWAS_CFS_RST_EFPGA_SLOTS_MASK    (OWAS_CFS_RST_EFPGA_SLOT0 | OWAS_CFS_RST_EFPGA_SLOT1 | \
+                                          OWAS_CFS_RST_EFPGA_SLOT2 | OWAS_CFS_RST_EFPGA_SLOT3)
+#define OWAS_CFS_RST_SLOT_NPU_MASK       OWAS_CFS_RST_EFPGA_SLOTS_MASK
 #define OWAS_OCTRAM_INIT_CYCLES          1100000U      /* >20 ms OctalMemoryController_quad power-up reset at 50 MHz */
 
 /* -----------------------------------------------------------------------------------------------
