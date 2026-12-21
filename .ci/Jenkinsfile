@@ -48,11 +48,18 @@ try {
 						//}
 					}
 				}
+				stage("LibreLane (top, Tulip libs)") {
+					onSlurmResource(partition: "batch", "cpus-per-task": "32", mem: "240G") {
+						// same as LibreLane (top), with the Tulip std-cell libs (stdlibs_tulip_config.yaml)
+						jesh("OWAS_CONTAINER=${getOWASContainer()} make impl_librelane STDCELL_LIB=tulip")
+					}
+				}
 				stage("Archive Results") {
 					runOnSlave(label: "frontend") {
 						//archiveArtifacts("rundirs/librelane_top/RUN_*/*-magic-streamout/diowas_top_pads.magic.gds")
 						//archiveArtifacts("rundirs/librelane_top/RUN_*/*-klayout-streamout/diowas_top_pads.klayout.gds")
 						archiveArtifacts("rundirs/librelane_top/RUN_*/*.*")
+						archiveArtifacts("rundirs/librelane_top_tulip/RUN_*/*.*")
 						archiveArtifacts("rundirs/librelane_top/RUN_*/*.tar.gz")
 						//archiveArtifacts("toplevel.png")
 					}
