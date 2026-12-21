@@ -296,7 +296,7 @@ DIE_AREA:  [   0.00,    0.00, 6000.00, 7000.00 ]
 CORE_AREA: [ 346.08,  359.10, 5653.92, 6637.68 ]
 
 FP_OBSTRUCTIONS:
-- [1551.00, 2316.00, 1611.00, 2366.00]  # lower left corner of eFPGA macro, to avoid congestion there.
+- [1551.00, 2553.71, 1611.00, 2603.71]  # lower left corner of eFPGA macro, to avoid congestion there.
 #- [3496.00,  320.00, 5680.00,  992.00]  # AXI SRAMs in lower right corner -- will be changed ti soft blockage after global placement
 
 # blockages with these box coordinates will be replaced by soft blockages after global placement.
@@ -324,7 +324,7 @@ DPL_CELL_PADDING: 2
 
 # block standard placement around eFPGA and between SRAM macros
 PL_SOFT_OBSTRUCTIONS:
-- [1551.00, 2316.00, 5654.00, 6663.76]   # eFPGA
+- [1551.00, 2553.71, 5654.00, 6663.76]   # eFPGA
 - [3496.00,  320.00, 5680.00, 1003.34]  # AXI SRAMs in lower right corner
 #- [ 840,  840, 1680, 1445]   # DCV SRAMs underneath eFPGA
 
@@ -641,11 +641,9 @@ MACROS:
       - dir::../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/gds/efpga_subsystem_top.gds.gz
     lef:
       - dir::../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/lef/efpga_subsystem_top.lef
-    nl:
+    vh:
       - dir::../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/vh/efpga_subsystem_top.vh
-    spef:
-      "nom_*":
-        - dir::../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/spef/nom/efpga_subsystem_top.nom.spef.gz
+    # no nl + spef, so STA times the macro from its .lib, which the model SDC completes
     lib:
       "nom_typ_1p20V_25C":
         - dir::../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/lib/nom_typ_1p20V_25C/efpga_subsystem_top__nom_typ_1p20V_25C.lib
@@ -655,7 +653,7 @@ MACROS:
         - dir::../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/lib/nom_slow_1p08V_125C/efpga_subsystem_top__nom_slow_1p08V_125C.lib
     instances: 
       diowas_top_i/efpga_subsystem_top_inst:
-        location: [1610.84, 2365.68]
+        location: [1610.84, 2603.39]
         orientation: N
 
 

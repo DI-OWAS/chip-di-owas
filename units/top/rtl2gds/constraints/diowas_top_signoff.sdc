@@ -112,8 +112,15 @@ source $::env(DESIGN_DIR)/../constraints/psram_interface.sdc
 set_false_path -through $ext_rst_pin
 
 set_false_path -through [get_pins IOPad_io_status_led/*]
+set_false_path -through [get_pins IOPad_io_efpga_cfg_led/*]
 
 set_clock_groups -asynchronous \
                  -group [get_clocks EXT_CLK] \
                  -group [get_clocks DCV_CLK]
 
+
+# eFPGA macro timing hook from the submodule views (early clock-to-out of the macro outputs, the .lib has the late)
+set FABRIC_INSTANCE diowas_top_i/efpga_subsystem_top_inst
+set FABRIC_CORNER_MAP [dict create nom_fast_1p32V_m40C fast nom_typ_1p20V_25C typ nom_slow_1p08V_125C slow]
+set EFPGA_MODEL_SDC_DIR $::env(DESIGN_DIR)/../../../../vendor/efpga_subsystem/MACROS/efpga_subsystem_top/views/fabric_timing_sdc
+source $EFPGA_MODEL_SDC_DIR/efpga_subsystem_top_model.sdc
