@@ -302,4 +302,16 @@ puts [format "Blockage: (%.3f, %.3f) - (%.3f, %.3f) um, max density %.1f %%" \
 ##########################################################################################
 
 
+# Re-check PDN connectivity now that the stubs exist (same check and report files as OpenROAD.GeneratePDN),
+# so design__power_grid_violation__count reflects the grid after this step.
+foreach {net} "$::env(VDD_NETS) $::env(GND_NETS)" {
+    set report_file $::env(STEP_DIR)/$net-grid-errors.rpt
+    set f [open $report_file "w"]
+    puts $f ""
+    close $f
+    if { [catch {check_power_grid -net $net -error_file $report_file} err] } {
+        puts stderr "\[WARNING\] Grid check for $net failed: $err"
+    }
+}
+
 write_views

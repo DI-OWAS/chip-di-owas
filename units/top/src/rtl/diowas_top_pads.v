@@ -77,10 +77,10 @@ module diowas_top_pads
   inout wire [1:0] bhif_rxd_i_PAD,
   inout wire       bhif_cts_o_PAD,
   
-  // eFPGA user IOs
+  // eFPGA user IOs & UART config
   inout wire [7:0] efpga_io_PAD,
-  inout wire       efpga_sclk_i_PAD,
-  inout wire       efpga_sdata_i_PAD
+  inout wire       efpga_cfg_rx_i_PAD,
+  inout wire       efpga_cfg_led_o_PAD
 );
 
   wire clk_i_p2c;           // Pad to Core
@@ -139,8 +139,8 @@ module diowas_top_pads
   wire [7:0] efpga_io_oe_o_c2p;
   wire [7:0] efpga_io_in_i_p2c;
 
-  wire       efpga_sclk_i_p2c;
-  wire       efpga_sdata_i_p2c;
+  wire       efpga_cfg_rx_i_p2c;
+  wire       efpga_cfg_led_o_c2p;
 
 
 // macros for pad instances
@@ -565,20 +565,20 @@ module diowas_top_pads
 		.p2c(efpga_io_in_i_p2c)
 	);
 
- 	`IN_PAD(`IHP_PREFIX) IOPad_io_efpga_sclk (
+ 	`IN_PAD(`IHP_PREFIX) IOPad_io_efpga_cfg_rx (
         `ifdef USE_POWER_PINS
         .vss(VSS), .vdd(VDD), .iovss(IOVSS), .iovdd(IOVDD),
         `endif
-		.pad(efpga_sclk_i_PAD),
-		.p2c(efpga_sclk_i_p2c)
+		.pad(efpga_cfg_rx_i_PAD),
+		.p2c(efpga_cfg_rx_i_p2c)
 	);
 
- 	`IN_PAD(`IHP_PREFIX) IOPad_io_efpga_sdata (
+ 	`OUT_PAD16(`IHP_PREFIX) IOPad_io_efpga_cfg_led (
         `ifdef USE_POWER_PINS
         .vss(VSS), .vdd(VDD), .iovss(IOVSS), .iovdd(IOVDD),
         `endif
-		.pad(efpga_sdata_i_PAD),
-		.p2c(efpga_sdata_i_p2c)
+		.c2p(efpga_cfg_led_o_c2p),
+		.pad(efpga_cfg_led_o_PAD)
 	);
 
 	// global control
@@ -661,8 +661,8 @@ module diowas_top_pads
 		.efpga_io_oe_o(efpga_io_oe_o_c2p),
 		.efpga_io_in_i(efpga_io_in_i_p2c),
 		
-		.efpga_cfg_sclk_i(efpga_sclk_i_p2c),
-		.efpga_cfg_sdata_i(efpga_sdata_i_p2c)
+		.efpga_cfg_rx_i(efpga_cfg_rx_i_p2c),
+		.efpga_cfg_led_o(efpga_cfg_led_o_c2p)
 	);
 	
 endmodule

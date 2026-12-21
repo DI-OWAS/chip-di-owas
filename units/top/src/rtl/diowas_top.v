@@ -59,9 +59,9 @@ module diowas_top (
   output  [7:0] efpga_io_out_o,
   output  [7:0] efpga_io_oe_o,
   input   [7:0] efpga_io_in_i,
-  // eFGPA Bitbang config adapter
-  input         efpga_cfg_sclk_i,
-  input         efpga_cfg_sdata_i
+  // eFPGA UART configuration adapter
+  input         efpga_cfg_rx_i,
+  output        efpga_cfg_led_o
 );
 
   // --------------------------------------------
@@ -115,7 +115,9 @@ module diowas_top (
   wire        axi_cpu_rready,  axi_mmio_rready,  axi_bhsensorif_rready,  axi_dccamif_rready,  axi_crypto_rready,  axi_efpga_rready,  axi_sram0_rready,  axi_sram1_rready,  axi_spiram_data_rready,  axi_octram_rready  ;
 
   // AXI4-full IDs
-  wire [7:0] axi_sram0_awid, axi_sram0_bid, axi_sram0_arid, axi_sram0_rid;
+  wire [7:0]  axi_efpga_awid, axi_efpga_arid;
+  wire [19:0] axi_xbar_s_bid, axi_xbar_s_rid;
+  wire [7:0]  axi_sram0_awid, axi_sram0_bid, axi_sram0_arid, axi_sram0_rid;
   wire [7:0] axi_sram1_awid, axi_sram1_bid, axi_sram1_arid, axi_sram1_rid;
   wire [7:0] axi_spiram_data_awid, axi_spiram_data_bid, axi_spiram_data_arid, axi_spiram_data_rid;
   wire [7:0] axi_octram_awid, axi_octram_bid, axi_octram_arid, axi_octram_rid;
@@ -174,17 +176,18 @@ module diowas_top (
   localparam integer RESET_CRYPTO     = 5;
   localparam integer RESET_SPIRAM     = 6;
   localparam integer RESET_OCTRAM     = 7;
-  localparam integer RESET_EFPGA_CON0 = 8;
-  localparam integer RESET_EFPGA_CON1 = 9;
-  localparam integer RESET_EFPGA_FAB  = 10;
-  localparam integer RESET_EFPGA_SLOT = 11;
-  localparam integer RESET_EFPGA_NPU  = 12;
+  localparam integer RESET_EFPGA_CON   = 8;
+  localparam integer RESET_EFPGA_FAB   = 9;
+  localparam integer RESET_EFPGA_SLOT0 = 10;
+  localparam integer RESET_EFPGA_SLOT1 = 11;
+  localparam integer RESET_EFPGA_SLOT2 = 12;
+  localparam integer RESET_EFPGA_SLOT3 = 13;
 
   // CPU interrupts
   wire       irq_bhsensorif;
   wire [7:0] irq_dccamif;
-  wire [3:0] efpga_usr_irq_o; // TODO: connect to interrupt controller
-  wire       efpga_fault_irq_o; // TODO: connect to interrupt controller
+  wire [3:0] efpga_usr_irq_o;   // Routed to irq_cpu[4:1] -> NEORV32 GPIO FIRQ pins 4:1
+  wire       efpga_fault_irq_o; // Routed to irq_cpu[0]   -> NEORV32 GPIO FIRQ pin 0
   //
   wire [15:0] irq_cpu = {
     2'b00,            // 15:14 - reserved
@@ -307,42 +310,42 @@ module diowas_top (
     .clk           (clk_i),
     .rst           (~system_resetn[RESET_AXI]),
     /****** AXI slave interfaces ******/
-    .s_axi_awid    ({4'h3,            4'h2,                   4'h1,                4'h1,              4'h0}),
-    .s_axi_awaddr  ({axi_cpu_awaddr,  axi_bhsensorif_awaddr,  axi_dccamif_awaddr,  axi_efpga_awaddr,  axi_crypto_awaddr}),
-    .s_axi_awlen   ({axi_cpu_awlen,   axi_bhsensorif_awlen,   axi_dccamif_awlen,   axi_efpga_awlen,   axi_crypto_awlen}),
-    .s_axi_awsize  ({axi_cpu_awsize,  axi_bhsensorif_awsize,  axi_dccamif_awsize,  axi_efpga_awsize,  axi_crypto_awsize}),
-    .s_axi_awburst ({axi_cpu_awburst, axi_bhsensorif_awburst, axi_dccamif_awburst, axi_efpga_awburst, axi_crypto_awburst}),
-    .s_axi_awlock  ({axi_cpu_awlock,  axi_bhsensorif_awlock,  axi_dccamif_awlock,  axi_efpga_awlock,  axi_crypto_awlock}),
-    .s_axi_awcache ({axi_cpu_awcache, axi_bhsensorif_awcache, axi_dccamif_awcache, axi_efpga_awcache, axi_crypto_awcache}),
-    .s_axi_awprot  ({axi_cpu_awprot,  axi_bhsensorif_awprot,  axi_dccamif_awprot,  axi_efpga_awprot,  axi_crypto_awprot}),
-    .s_axi_awqos   ({4'h0,            4'h0,                   4'h0,                4'h0,              4'h0}),
-    .s_axi_awuser  ({1'b0,            1'b0,                   1'b0,                1'b0,              1'b0}),
-    .s_axi_awvalid ({axi_cpu_awvalid, axi_bhsensorif_awvalid, axi_dccamif_awvalid, axi_efpga_awvalid, axi_crypto_awvalid}),
-    .s_axi_awready ({axi_cpu_awready, axi_bhsensorif_awready, axi_dccamif_awready, axi_efpga_awready, axi_crypto_awready}),
-    .s_axi_wdata   ({axi_cpu_wdata,   axi_bhsensorif_wdata,   axi_dccamif_wdata,   axi_efpga_wdata,   axi_crypto_wdata}),
-    .s_axi_wstrb   ({axi_cpu_wstrb,   axi_bhsensorif_wstrb,   axi_dccamif_wstrb,   axi_efpga_wstrb,   axi_crypto_wstrb}),
-    .s_axi_wlast   ({axi_cpu_wlast,   axi_bhsensorif_wlast,   axi_dccamif_wlast,   axi_efpga_wlast,   axi_crypto_wlast}),
-    .s_axi_wuser   ({1'b0,            1'b0,                   1'b0,                1'b0,              1'b0}),
-    .s_axi_wvalid  ({axi_cpu_wvalid,  axi_bhsensorif_wvalid,  axi_dccamif_wvalid,  axi_efpga_wvalid,  axi_crypto_wvalid}),
-    .s_axi_wready  ({axi_cpu_wready,  axi_bhsensorif_wready,  axi_dccamif_wready,  axi_efpga_wready,  axi_crypto_wready}),
-    .s_axi_bid     (),
-    .s_axi_bresp   ({axi_cpu_bresp,   axi_bhsensorif_bresp,   axi_dccamif_bresp,   axi_efpga_bresp,   axi_crypto_bresp}),
+    .s_axi_awid    ({4'h3,            4'h2,                   4'h1,                axi_efpga_awid[3:0], 4'h0}),
+    .s_axi_awaddr  ({axi_cpu_awaddr,  axi_bhsensorif_awaddr,  axi_dccamif_awaddr,  axi_efpga_awaddr,    axi_crypto_awaddr}),
+    .s_axi_awlen   ({axi_cpu_awlen,   axi_bhsensorif_awlen,   axi_dccamif_awlen,   axi_efpga_awlen,     axi_crypto_awlen}),
+    .s_axi_awsize  ({axi_cpu_awsize,  axi_bhsensorif_awsize,  axi_dccamif_awsize,  axi_efpga_awsize,    axi_crypto_awsize}),
+    .s_axi_awburst ({axi_cpu_awburst, axi_bhsensorif_awburst, axi_dccamif_awburst, axi_efpga_awburst,   axi_crypto_awburst}),
+    .s_axi_awlock  ({axi_cpu_awlock,  axi_bhsensorif_awlock,  axi_dccamif_awlock,  axi_efpga_awlock,    axi_crypto_awlock}),
+    .s_axi_awcache ({axi_cpu_awcache, axi_bhsensorif_awcache, axi_dccamif_awcache, axi_efpga_awcache,   axi_crypto_awcache}),
+    .s_axi_awprot  ({axi_cpu_awprot,  axi_bhsensorif_awprot,  axi_dccamif_awprot,  axi_efpga_awprot,    axi_crypto_awprot}),
+    .s_axi_awqos   ({4'h0,            4'h0,                   4'h0,                4'h0,                4'h0}),
+    .s_axi_awuser  ({1'b0,            1'b0,                   1'b0,                1'b0,                1'b0}),
+    .s_axi_awvalid ({axi_cpu_awvalid, axi_bhsensorif_awvalid, axi_dccamif_awvalid, axi_efpga_awvalid,   axi_crypto_awvalid}),
+    .s_axi_awready ({axi_cpu_awready, axi_bhsensorif_awready, axi_dccamif_awready, axi_efpga_awready,   axi_crypto_awready}),
+    .s_axi_wdata   ({axi_cpu_wdata,   axi_bhsensorif_wdata,   axi_dccamif_wdata,   axi_efpga_wdata,     axi_crypto_wdata}),
+    .s_axi_wstrb   ({axi_cpu_wstrb,   axi_bhsensorif_wstrb,   axi_dccamif_wstrb,   axi_efpga_wstrb,     axi_crypto_wstrb}),
+    .s_axi_wlast   ({axi_cpu_wlast,   axi_bhsensorif_wlast,   axi_dccamif_wlast,   axi_efpga_wlast,     axi_crypto_wlast}),
+    .s_axi_wuser   ({1'b0,            1'b0,                   1'b0,                1'b0,                1'b0}),
+    .s_axi_wvalid  ({axi_cpu_wvalid,  axi_bhsensorif_wvalid,  axi_dccamif_wvalid,  axi_efpga_wvalid,    axi_crypto_wvalid}),
+    .s_axi_wready  ({axi_cpu_wready,  axi_bhsensorif_wready,  axi_dccamif_wready,  axi_efpga_wready,    axi_crypto_wready}),
+    .s_axi_bid     (axi_xbar_s_bid),
+    .s_axi_bresp   ({axi_cpu_bresp,   axi_bhsensorif_bresp,   axi_dccamif_bresp,   axi_efpga_bresp,     axi_crypto_bresp}),
     .s_axi_buser   (),
-    .s_axi_bvalid  ({axi_cpu_bvalid,  axi_bhsensorif_bvalid,  axi_dccamif_bvalid,  axi_efpga_bvalid,  axi_crypto_bvalid}),
-    .s_axi_bready  ({axi_cpu_bready,  axi_bhsensorif_bready,  axi_dccamif_bready,  axi_efpga_bready,  axi_crypto_bready}),
-    .s_axi_arid    ({4'h3,            4'h2,                   4'h1,                4'h1,              4'h0}),
-    .s_axi_araddr  ({axi_cpu_araddr,  axi_bhsensorif_araddr,  axi_dccamif_araddr,  axi_efpga_araddr,  axi_crypto_araddr}),
-    .s_axi_arlen   ({axi_cpu_arlen,   axi_bhsensorif_arlen,   axi_dccamif_arlen,   axi_efpga_arlen,   axi_crypto_arlen}),
-    .s_axi_arsize  ({axi_cpu_arsize,  axi_bhsensorif_arsize,  axi_dccamif_arsize,  axi_efpga_arsize,  axi_crypto_arsize}),
-    .s_axi_arburst ({axi_cpu_arburst, axi_bhsensorif_arburst, axi_dccamif_arburst, axi_efpga_arburst, axi_crypto_arburst}),
-    .s_axi_arlock  ({axi_cpu_arlock,  axi_bhsensorif_arlock,  axi_dccamif_arlock,  axi_efpga_arlock,  axi_crypto_arlock}),
-    .s_axi_arcache ({axi_cpu_arcache, axi_bhsensorif_arcache, axi_dccamif_arcache, axi_efpga_arcache, axi_crypto_arcache}),
-    .s_axi_arprot  ({axi_cpu_arprot,  axi_bhsensorif_arprot,  axi_dccamif_arprot,  axi_efpga_arprot,  axi_crypto_arprot}),
-    .s_axi_arqos   ({4'h0,            4'h0,                   4'h0,                4'h0,              4'h0}),
-    .s_axi_aruser  ({1'b0,            1'b0,                   1'b0,                1'b0,              1'b0}),
-    .s_axi_arvalid ({axi_cpu_arvalid, axi_bhsensorif_arvalid, axi_dccamif_arvalid, axi_efpga_arvalid, axi_crypto_arvalid}),
-    .s_axi_arready ({axi_cpu_arready, axi_bhsensorif_arready, axi_dccamif_arready, axi_efpga_arready, axi_crypto_arready}),
-    .s_axi_rid     (),
+    .s_axi_bvalid  ({axi_cpu_bvalid,  axi_bhsensorif_bvalid,  axi_dccamif_bvalid,  axi_efpga_bvalid,    axi_crypto_bvalid}),
+    .s_axi_bready  ({axi_cpu_bready,  axi_bhsensorif_bready,  axi_dccamif_bready,  axi_efpga_bready,    axi_crypto_bready}),
+    .s_axi_arid    ({4'h3,            4'h2,                   4'h1,                axi_efpga_arid[3:0], 4'h0}),
+    .s_axi_araddr  ({axi_cpu_araddr,  axi_bhsensorif_araddr,  axi_dccamif_araddr,  axi_efpga_araddr,    axi_crypto_araddr}),
+    .s_axi_arlen   ({axi_cpu_arlen,   axi_bhsensorif_arlen,   axi_dccamif_arlen,   axi_efpga_arlen,     axi_crypto_arlen}),
+    .s_axi_arsize  ({axi_cpu_arsize,  axi_bhsensorif_arsize,  axi_dccamif_arsize,  axi_efpga_arsize,    axi_crypto_arsize}),
+    .s_axi_arburst ({axi_cpu_arburst, axi_bhsensorif_arburst, axi_dccamif_arburst, axi_efpga_arburst,   axi_crypto_arburst}),
+    .s_axi_arlock  ({axi_cpu_arlock,  axi_bhsensorif_arlock,  axi_dccamif_arlock,  axi_efpga_arlock,    axi_crypto_arlock}),
+    .s_axi_arcache ({axi_cpu_arcache, axi_bhsensorif_arcache, axi_dccamif_arcache, axi_efpga_arcache,   axi_crypto_arcache}),
+    .s_axi_arprot  ({axi_cpu_arprot,  axi_bhsensorif_arprot,  axi_dccamif_arprot,  axi_efpga_arprot,    axi_crypto_arprot}),
+    .s_axi_arqos   ({4'h0,            4'h0,                   4'h0,                4'h0,                4'h0}),
+    .s_axi_aruser  ({1'b0,            1'b0,                   1'b0,                1'b0,                1'b0}),
+    .s_axi_arvalid ({axi_cpu_arvalid, axi_bhsensorif_arvalid, axi_dccamif_arvalid, axi_efpga_arvalid,   axi_crypto_arvalid}),
+    .s_axi_arready ({axi_cpu_arready, axi_bhsensorif_arready, axi_dccamif_arready, axi_efpga_arready,   axi_crypto_arready}),
+    .s_axi_rid     (axi_xbar_s_rid),
     .s_axi_rdata   ({axi_cpu_rdata,   axi_bhsensorif_rdata,   axi_dccamif_rdata,   axi_efpga_rdata,   axi_crypto_rdata}),
     .s_axi_rresp   ({axi_cpu_rresp,   axi_bhsensorif_rresp,   axi_dccamif_rresp,   axi_efpga_rresp,   axi_crypto_rresp}),
     .s_axi_rlast   ({axi_cpu_rlast,   axi_bhsensorif_rlast,   axi_dccamif_rlast,   axi_efpga_rlast,   axi_crypto_rlast}),
@@ -657,6 +660,7 @@ module diowas_top (
   assign axil_efpga_slot_rresp   = 2'b00;
   assign axil_efpga_slot_rvalid  = 1'b1;
   //
+  assign axi_efpga_awid    = 8'h01;
   assign axi_efpga_awaddr  = 32'h00000000;
   assign axi_efpga_awlen   = 8'h00;
   assign axi_efpga_awsize  = 4'h0;
@@ -670,6 +674,7 @@ module diowas_top (
   assign axi_efpga_wlast   = 1'b0;
   assign axi_efpga_wvalid  = 1'b0;
   assign axi_efpga_bready  = 1'b0;
+  assign axi_efpga_arid    = 8'h01;
   assign axi_efpga_araddr  = 32'h00000000;
   assign axi_efpga_arlen   = 8'h00;
   assign axi_efpga_arsize  = 4'h0;
@@ -680,18 +685,20 @@ module diowas_top (
   assign axi_efpga_arvalid = 1'b0;
   assign axi_efpga_rready  = 1'b0;
   assign efpga_io_out_o  = 8'b0;
-  assign efpga_io_oe_o  = 8'b0;
+  assign efpga_io_oe_o   = 8'b0;
+  assign efpga_cfg_led_o = 1'b0;
   assign efpga_usr_irq_o = 4'b0;
   assign efpga_fault_irq_o = 1'b0;
 `else
   efpga_subsystem_top efpga_subsystem_top_inst (
     // Global Clock & Synchronized System Resets
-    .clk_i               (clk_i),
-    .rst_efpga_connector_n_i ( system_resetn[RESET_EFPGA_CON0]), // Active-Low Reset for eFPGA AXI Connector (Manager, Decouplers, Watchdogs, Bridges)
-    .rst_efpga_connector_i   (~system_resetn[RESET_EFPGA_CON1]), // Active-High Reset for eFPGA AXI Register Slices (Forencich IP)
-    .rst_efpga_fabric_n_i    ( system_resetn[RESET_EFPGA_FAB]),  // Active-Low Configuration FSM Reset for eFPGA Fabric
-    .rst_efpga_slot_n_i      ( system_resetn[RESET_EFPGA_SLOT]), // Active-Low Soft Resets for eFPGA User Softlogic Slots (4 bit vector)
-    .rst_efpga_npu_n_i       ( system_resetn[RESET_EFPGA_NPU]),  // Active-Low Reset for Hardened NPU Complex
+    .clk_i                   (clk_i),
+    .rst_efpga_connector_n_i (system_resetn[RESET_EFPGA_CON]),       // Active-Low Reset for eFPGA AXI Connector (Manager, Decouplers, Watchdogs, Bridges)
+    .rst_efpga_fabric_n_i    (system_resetn[RESET_EFPGA_FAB]),       // Active-Low Configuration FSM Reset for eFPGA Fabric
+    .rst_efpga_slot_n_i      ({system_resetn[RESET_EFPGA_SLOT3],
+                               system_resetn[RESET_EFPGA_SLOT2],
+                               system_resetn[RESET_EFPGA_SLOT1],
+                               system_resetn[RESET_EFPGA_SLOT0]}),   // Active-Low Independent Soft Resets for eFPGA User Softlogic Slots [3:0]
      // 1. AXI4-Lite Slave: Global Manager Interface
     .s_axil_mgr_awaddr   (axil_efpga_cfg_awaddr),
     .s_axil_mgr_awprot   (axil_efpga_cfg_awprot),
@@ -733,7 +740,7 @@ module diowas_top (
     .s_axil_ctrl_rvalid  (axil_efpga_slot_rvalid),
     .s_axil_ctrl_rready  (axil_efpga_slot_rready),
     // 3. AXI4 Full Master: Slot DMA Interface (Array)
-    .m_axi_dma_awid      (),
+    .m_axi_dma_awid      (axi_efpga_awid),
     .m_axi_dma_awaddr    (axi_efpga_awaddr),
     .m_axi_dma_awlen     (axi_efpga_awlen),
     .m_axi_dma_awsize    (axi_efpga_awsize),
@@ -748,11 +755,11 @@ module diowas_top (
     .m_axi_dma_wlast     (axi_efpga_wlast),
     .m_axi_dma_wvalid    (axi_efpga_wvalid),
     .m_axi_dma_wready    (axi_efpga_wready),
-    .m_axi_dma_bid       (8'h00),
+    .m_axi_dma_bid       ({4'h0, axi_xbar_s_bid[7:4]}),
     .m_axi_dma_bresp     (axi_efpga_bresp),
     .m_axi_dma_bvalid    (axi_efpga_bvalid),
     .m_axi_dma_bready    (axi_efpga_bready),
-    .m_axi_dma_arid      (),
+    .m_axi_dma_arid      (axi_efpga_arid),
     .m_axi_dma_araddr    (axi_efpga_araddr),
     .m_axi_dma_arlen     (axi_efpga_arlen),
     .m_axi_dma_arsize    (axi_efpga_arsize),
@@ -762,7 +769,7 @@ module diowas_top (
     .m_axi_dma_arprot    (axi_efpga_arprot),
     .m_axi_dma_arvalid   (axi_efpga_arvalid),
     .m_axi_dma_arready   (axi_efpga_arready),
-    .m_axi_dma_rid       (8'h00),
+    .m_axi_dma_rid       ({4'h0, axi_xbar_s_rid[7:4]}),
     .m_axi_dma_rdata     (axi_efpga_rdata),
     .m_axi_dma_rresp     (axi_efpga_rresp),
     .m_axi_dma_rlast     (axi_efpga_rlast),
@@ -772,9 +779,9 @@ module diowas_top (
     .pmod_io_i           (efpga_io_in_i),
     .pmod_io_o           (efpga_io_out_o),
     .pmod_io_oe_o        (efpga_io_oe_o),
-    // Bitbang configuration adapter
-    .efpga_cfg_sclk_i    (efpga_cfg_sclk_i),
-    .efpga_cfg_sdata_i   (efpga_cfg_sdata_i),
+    // UART configuration adapter & activity LED
+    .efpga_cfg_rx_i      (efpga_cfg_rx_i),
+    .efpga_cfg_led_o     (efpga_cfg_led_o),
     // user interrupt
     .efpga_usr_irq_o     (efpga_usr_irq_o), // 4 bit vector
     .efpga_fault_irq_o   (efpga_fault_irq_o) // single bit connection
