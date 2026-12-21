@@ -50,6 +50,14 @@ set_input_transition 0.5 [get_ports bhif_rxd_i_PAD[*]]
 # Bound the pad-to-synchronizer route (don't also add a false path on the same path)
 set_max_delay [expr {1.0 * $ext_clk_per}] -from [get_ports bhif_rxd_i_PAD[*]]
 set_max_delay [expr {1.0 * $ext_clk_per}] -to   [get_ports bhif_cts_o_PAD]
+
+# eFPGA UART config input & PMOD pad routes (loose top-level bounds to prevent routing detours)
+set_input_transition 0.5 [get_ports efpga_cfg_rx_i_PAD]
+set_max_delay [expr {1.0 * $ext_clk_per}] -from [get_ports efpga_cfg_rx_i_PAD]
+set_input_transition 0.5 [get_ports efpga_io_PAD[*]]
+set_max_delay 10.0 -from [get_ports efpga_io_PAD[*]] -to [get_pins diowas_top_i/efpga_subsystem_top_inst/pmod_io_i[*]]
+set_max_delay 10.0 -from [get_pins diowas_top_i/efpga_subsystem_top_inst/pmod_io_o[*]] -to [get_ports efpga_io_PAD[*]]
+set_max_delay 10.0 -from [get_pins diowas_top_i/efpga_subsystem_top_inst/pmod_io_oe_o[*]] -to [get_ports efpga_io_PAD[*]]
     
 # DCV interface
 set_input_delay  [expr $ext_clk_per/4.0] -clock [get_clocks {DCV_CLK}]  [get_ports {cam_frame_valid_i_PAD cam_line_valid_i_PAD cam_pixel_data_i_PAD*}]

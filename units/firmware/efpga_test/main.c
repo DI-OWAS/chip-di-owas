@@ -10,8 +10,8 @@
 #define EFPGA_STUB_SIGNATURE   0xDEADC0DEU
 #define EFPGA_EXPECTED_HW_VER  0xFAB00001U
 
-// NEORV32 CFS RESET_CTRL bitmask for all eFPGA domains (bits [12:8]: CON0, CON1, FAB, SLOT, NPU)
-#define CFS_RESET_EFPGA_MASK   0x00001F00U
+// NEORV32 CFS RESET_CTRL bitmask for eFPGA domains (V2 contiguous: bit 8 CON, bit 9 FAB, bits 13:10 SLOT3..0)
+#define CFS_RESET_EFPGA_MASK   0x00003F00U
 
 int main(void) {
   int errors = 0;
@@ -52,10 +52,18 @@ int main(void) {
     neorv32_uart0_printf("Capabilities: PMP(%u) WDOG(DM,CS) OK\r\n", (unsigned)caps.num_pmp_regions);
   }
 
-  // Cold-boot control & isolation state check (BitBang idle, Slot 0 decoupled, zero faults)
+  // Cold-boot control, config status & isolation state check (GLOBAL_CTRL RO 0, FSM idle, Slot 0 decoupled, zero faults)
   uint32_t gctrl = mgr->GLOBAL_CTRL;
-  if (gctrl != 0U) {
-    neorv32_uart0_printf("ERR: GLOBAL_CTRL reset got 0x%x, expected 0x0\r\n", gctrl);
+  efpga_subsystem_config_status_t cfg;
+  if (gctrl != 0U ||
+      efpga_subsystem_get_config_status(EFPGA_MGR_BASE, &cfg) != EFPGA_OK ||
+      cfg.axi_in_progress || cfg.uart_in_progress ||
+      cfg.uart_configured ||
+      cfg.fsm_state != EFPGA_CONFIG_FSM_UNSYNCED || cfg.word_count != 0U) {
+    neorv32_uart0_printf("ERR: cold-boot gctrl=0x%x fsm=%s cnt=%u flags=%u/%u/%u/%u\r\n",
+                         gctrl, efpga_subsystem_fsm_state_str(cfg.fsm_state), cfg.word_count,
+                         (unsigned)cfg.axi_in_progress, (unsigned)cfg.uart_in_progress,
+                         (unsigned)cfg.axi_configured, (unsigned)cfg.uart_configured);
     errors++;
   }
 
@@ -106,42 +114,68 @@ int main(void) {
     neorv32_uart0_printf("PMP regions 0..1: OK\r\n");
   }
 
-  // DMA AxPROT configuration via HAL
+  // DMA AxPROT and decoupled SLOT_CTRL feature enable helpers via HAL
   uint8_t awprot = 0, arprot = 0;
-  if (efpga_subsystem_set_dma_prot(EFPGA_MGR_BASE, 5U, 3U) != 0 ||
-      efpga_subsystem_get_dma_prot(EFPGA_MGR_BASE, &awprot, &arprot) != 0 ||
+  if (efpga_subsystem_set_dma_prot(EFPGA_MGR_BASE, 5U, 3U) != EFPGA_OK ||
+      efpga_subsystem_get_dma_prot(EFPGA_MGR_BASE, &awprot, &arprot) != EFPGA_OK ||
       awprot != 5U || arprot != 3U) {
     neorv32_uart0_printf("ERR: DMA PROT got %u/%u, expected 5/3\r\n",
                          (unsigned)awprot, (unsigned)arprot);
     errors++;
   }
 
-  // Bitstream stream port & 64 KB INCR DMA window counter check (safe non-sync words)
-  uint32_t cnt_before = mgr->CONFIG_COUNT;
-  mgr->CONFIG_DATA = 0x00000000U;
-  EFPGA_CONFIG_DMA_PORT(EFPGA_MGR_BASE)[1] = 0x00000000U;
-  uint32_t cnt_after = mgr->CONFIG_COUNT;
-  gctrl = mgr->GLOBAL_CTRL;
-  if ((cnt_after - cnt_before) != 2U || (gctrl & EFPGA_GLOBAL_CTRL_DESIGN_LOADED) == 0U) {
-    neorv32_uart0_printf("ERR: CONFIG stream (cnt %u->%u, gctrl=0x%x)\r\n",
-                         cnt_before, cnt_after, gctrl);
+  if (efpga_subsystem_set_pmp_enable(EFPGA_MGR_BASE, true) != EFPGA_OK ||
+      efpga_subsystem_set_pmp_enable(EFPGA_MGR_BASE, false) != EFPGA_OK ||
+      efpga_subsystem_set_wdog_enable(EFPGA_MGR_BASE, 0x3U) != EFPGA_OK ||
+      efpga_subsystem_set_wdog_enable(EFPGA_MGR_BASE, 0x0U) != EFPGA_OK ||
+      efpga_subsystem_set_usr_irq_en(EFPGA_MGR_BASE, true) != EFPGA_OK ||
+      efpga_subsystem_set_usr_irq_en(EFPGA_MGR_BASE, false) != EFPGA_OK) {
+    neorv32_uart0_printf("ERR: V2 SLOT_CTRL enable helpers failed while decoupled\r\n");
     errors++;
-  } else {
-    neorv32_uart0_printf("CONFIG_DATA + DMA window: OK\r\n");
   }
 
-  // Top-level eFPGA domain reset isolation via NEORV32 CFS RESET_CTRL[12:8]
+  // Bitstream stream port, 64 KB INCR DMA window, CONFIG_STATUS, and CONFIG_CLR check (safe non-sync words)
+  efpga_subsystem_clear_config_status(EFPGA_MGR_BASE, true, true, false);
+  efpga_subsystem_get_config_status(EFPGA_MGR_BASE, &cfg);
+  bool pre_axi_cfg = cfg.axi_configured;
+  uint32_t cnt_before = cfg.word_count;
+  mgr->CONFIG_DATA = 0x00000000U;
+  EFPGA_CONFIG_DMA_PORT(EFPGA_MGR_BASE)[1] = 0x00000000U;
+  gctrl = mgr->GLOBAL_CTRL;
+  if (efpga_subsystem_get_config_status(EFPGA_MGR_BASE, &cfg) != EFPGA_OK ||
+      (cfg.word_count - cnt_before) != 2U || gctrl != 0U ||
+      cfg.axi_configured != pre_axi_cfg || cfg.uart_configured ||
+      cfg.fsm_state != EFPGA_CONFIG_FSM_UNSYNCED) {
+    neorv32_uart0_printf("ERR: CONFIG stream (cnt %u->%u, gctrl=0x%x, fsm=%s, cfg=%u->%u)\r\n",
+                         cnt_before, cfg.word_count, gctrl,
+                         efpga_subsystem_fsm_state_str(cfg.fsm_state),
+                         (unsigned)pre_axi_cfg, (unsigned)cfg.axi_configured);
+    errors++;
+  } else {
+    efpga_subsystem_clear_config_status(EFPGA_MGR_BASE, true, true, true);
+    if (efpga_subsystem_get_config_status(EFPGA_MGR_BASE, &cfg) != EFPGA_OK || cfg.word_count != 0U) {
+      neorv32_uart0_printf("ERR: CONFIG_CLR did not reset CONFIG_COUNT (got %u)\r\n", cfg.word_count);
+      errors++;
+    } else {
+      neorv32_uart0_printf("CONFIG_DATA + DMA window + CONFIG_CLR: OK\r\n");
+    }
+  }
+
+  // Re-populate CONFIG_COUNT so the top-level CFS reset check verifies hardware reset clears it
+  mgr->CONFIG_DATA = 0x00000000U;
+
+  // Top-level eFPGA domain reset isolation via NEORV32 CFS RESET_CTRL[13:8]
   NEORV32_CFS->REG[0] = CFS_RESET_EFPGA_MASK;
   hal_cpu_delay_cycles(16U);
   NEORV32_CFS->REG[0] = 0U;
   hal_cpu_delay_cycles(16U);
 
   if (mgr->CONFIG_COUNT != 0U || mgr->DEBUG_OUT != 0U || mgr->PMP[0].BASE != 0U) {
-    neorv32_uart0_printf("ERR: RESET_CTRL[12:8] did not clear eFPGA state (cnt=%u dbg=0x%x pmp0=0x%x)\r\n",
+    neorv32_uart0_printf("ERR: RESET_CTRL[13:8] did not clear eFPGA state (cnt=%u dbg=0x%x pmp0=0x%x)\r\n",
                          mgr->CONFIG_COUNT, mgr->DEBUG_OUT, mgr->PMP[0].BASE);
     errors++;
   } else {
-    neorv32_uart0_printf("RESET_CTRL[12:8] isolation: OK\r\n");
+    neorv32_uart0_printf("RESET_CTRL[13:8] isolation: OK\r\n");
   }
 
   if (errors != 0) {

@@ -26,7 +26,7 @@ module diowas_top_tb;
   wire clk_wire, rstn_wire, rst_wire;
   wire uart_txd, uart_rxd, spi_sck, spi_sdo, spi_sdi, spiram_sck, spiram_sdi, spiram_sdo;
   wire [1:0] spi_csn, spiram_csn;
-  wire logic0;
+  wire logic0, logic1;
   wire ts;
 
   // camera interface
@@ -75,6 +75,7 @@ module diowas_top_tb;
   assign rstn_wire = rstn;
   assign rst_wire = ~rstn;
   assign logic0 = 1'b0;
+  assign logic1 = 1'b1;
   assign ts = 1'bz;
 
 `ifdef TECH_FPGA
@@ -133,9 +134,9 @@ module diowas_top_tb;
     .efpga_io_out_o     (),
     .efpga_io_oe_o      (),
     .efpga_io_in_i      (8'h00),
-    // eFPGA Bitbang config adapter
-    .efpga_cfg_sclk_i   (1'b0),
-    .efpga_cfg_sdata_i  (1'b0)
+    // eFPGA UART config adapter (RX idle high)
+    .efpga_cfg_rx_i     (1'b1),
+    .efpga_cfg_led_o    ()
   );
 `else
   diowas_top_pads diowas_top_pads_dut ( // [Nol] TODO
@@ -183,10 +184,10 @@ module diowas_top_tb;
     // BH Interface UARTs
     .bhif_rxd_i_PAD         (bh_rxd),
     .bhif_cts_o_PAD         (bh_cts),
-    // eFPGA user IOs
+    // eFPGA user IOs & UART config (RX idle high)
     .efpga_io_PAD           (),
-    .efpga_sclk_i_PAD       (logic0),
-    .efpga_sdata_i_PAD      (logic0)
+    .efpga_cfg_rx_i_PAD     (logic1),
+    .efpga_cfg_led_o_PAD    ()
   );
 `endif
 
@@ -677,19 +678,19 @@ module diowas_top_tb;
         $display("[TB] ERROR! eFPGA CONFIG_COUNT post-write mismatch: got 0x%08h, expected 0x00000002!", jtag_rdata);
         i = i + 1;
       end
-      jtag_riscv_memory_rd(32'hF0000004, jtag_rdata);   // GLOBAL_CTRL
-      if (jtag_rdata !== 32'h00000004) begin
-        $display("[TB] ERROR! eFPGA GLOBAL_CTRL post-config mismatch: got 0x%08h, expected 0x00000004!", jtag_rdata);
+      jtag_riscv_memory_rd(32'hF0000010, jtag_rdata);   // CONFIG_STATUS
+      if (jtag_rdata !== 32'h00000000) begin
+        $display("[TB] ERROR! eFPGA CONFIG_STATUS post-write mismatch: got 0x%08h, expected 0x00000000!", jtag_rdata);
         i = i + 1;
       end
 
-      // Top-level eFPGA domain reset isolation via RESET_CTRL[12:8]
-      jtag_riscv_memory_wr(32'hFFEB0000, 32'h00001F00);
+      // Top-level eFPGA domain reset isolation via RESET_CTRL[13:8]
+      jtag_riscv_memory_wr(32'hFFEB0000, 32'h00003F00);
       jtag_riscv_memory_wr(32'hFFEB0000, 32'h00000000);
       jtag_riscv_memory_rd(32'hF000000C, tmp_data[0]); // CONFIG_COUNT
       jtag_riscv_memory_rd(32'hF0001010, tmp_data[1]); // SLOT0_DEBUG_OUT
       if ((tmp_data[0] !== 32'h00000000) || (tmp_data[1] !== 32'h00000000)) begin
-        $display("[TB] ERROR! eFPGA RESET_CTRL[12:8] reset check failed: COUNT=0x%08h DBG=0x%08h!", tmp_data[0], tmp_data[1]);
+        $display("[TB] ERROR! eFPGA RESET_CTRL[13:8] reset check failed: COUNT=0x%08h DBG=0x%08h!", tmp_data[0], tmp_data[1]);
         i = i + 1;
       end
 
